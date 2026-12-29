@@ -127,9 +127,14 @@ import Testing
         let t = try Taller(), frases = ["El contrato de arriendo empieza el 1 de febrero de 2027 y dura doce meses.", "El canon mensual es de 1.850.000 pesos y se paga los primeros cinco días.",
                                          "El arrendatario entrega un depósito de 3.700.000 pesos.", "Las reparaciones estructurales las paga el arrendador."]
         let a = try t.pdf("arriendo.pdf", [{ c in for (i, f) in frases.enumerated() { Taller.texto(f, 72, 700 - 20 * Double(i))(c) } }])
-        let r = try await Ejecutor.correr(.resumir, [a], Opciones(), en: nil)
-        print("RESUMEN:", r.texto ?? "")
-        #expect(r.texto?.contains("1.850.000") == true)
+        for (idioma, palabra) in [(Idioma.es, "mensual"), (.en, "month")] {
+            var o = Opciones()
+            o.idiomaResumen = idioma
+            let r = try await Ejecutor.correr(.resumir, [a], o, en: nil)
+            print("RESUMEN:", r.texto ?? "")
+            #expect(r.texto?.localizedCaseInsensitiveContains(palabra) == true)
+            #expect(r.texto?.replacingOccurrences(of: ",", with: ".").contains("1.850.000") == true)
+        }
     }
 
     @Test func partirTextoNoPierdeNada() {

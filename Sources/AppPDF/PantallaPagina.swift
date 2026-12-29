@@ -303,7 +303,6 @@ struct RubricaElegida: Sendable {
 
 struct PanelFirma: View {
     @Binding var r: RubricaElegida
-    @State private var enTrazo = false
 
     var body: some View {
         Campo(nombre: tr("Firma")) {
@@ -316,21 +315,9 @@ struct PanelFirma: View {
         }
         switch r.clase {
         case .dibujar:
-            Canvas { ctx, t in
-                for trazo in r.trazos {
-                    var p = Path()
-                    p.addLines(trazo.map { CGPoint(x: $0.x * t.width, y: (1 - $0.y) * t.height) })
-                    ctx.stroke(p, with: .color(Color(red: 0.05, green: 0.1, blue: 0.3)), style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
-                }
-            }
+            LienzoFirma(trazos: $r.trazos)
             .frame(width: 280, height: 120)
-            .background(Color.white, in: RoundedRectangle(cornerRadius: Estilo.radio))
             .overlay(RoundedRectangle(cornerRadius: Estilo.radio).stroke(Estilo.linea))
-            .gesture(DragGesture(minimumDistance: 0).onChanged { g in
-                let p = CGPoint(x: min(1, max(0, g.location.x / 280)), y: min(1, max(0, 1 - g.location.y / 120)))
-                if enTrazo { r.trazos[r.trazos.count - 1].append(p) } else { r.trazos.append([p]) }
-                enTrazo = true
-            }.onEnded { _ in enTrazo = false })
             .accessibilityLabel("Espacio para dibujar la firma")
             Button("Borrar el dibujo") { r.trazos = [] }.buttonStyle(BotonSimple()).disabled(r.trazos.isEmpty)
         case .escribir: TextField("Tu nombre", text: $r.nombre)
@@ -354,6 +341,54 @@ struct PanelFirma: View {
             }
             .buttonStyle(BotonSimple())
             Text(actual?.lastPathComponent ?? "").lineLimit(1).truncationMode(.middle).foregroundStyle(Estilo.suave)
+        }
+    }
+}
+
+/// El recuadro donde se dibuja la firma. Recibe el ratón directamente para no perder ningún punto del trazo.
+private struct LienzoFirma: NSViewRepresentable {
+    /// Cada trazo con sus puntos, de 0 a 1 desde abajo a la izquierda.
+    @Binding var trazos: [[CGPoint]]
+
+    func makeNSView(context: Context) -> Vista { Vista() }
+
+    func updateNSView(_ v: Vista, context: Context) {
+        v.alTerminar = { trazos.append($0) }
+        v.trazos = trazos
+    }
+
+    final class Vista: NSView {
+        var trazos: [[CGPoint]] = [] { didSet { needsDisplay = true } }
+        var alTerminar: ([CGPoint]) -> Void = { _ in }
+        private var actual: [CGPoint] = [] { didSet { needsDisplay = true } }
+
+        override func acceptsFirstMouse(for e: NSEvent?) -> Bool { true }
+        override func resetCursorRects() { addCursorRect(bounds, cursor: .crosshair) }
+
+        private func punto(_ e: NSEvent) -> CGPoint {
+            let p = convert(e.locationInWindow, from: nil)
+            return CGPoint(x: min(1, max(0, p.x / bounds.width)), y: min(1, max(0, p.y / bounds.height)))
+        }
+        override func mouseDown(with e: NSEvent) { actual = [punto(e)] }
+        override func mouseDragged(with e: NSEvent) { actual.append(punto(e)) }
+        override func mouseUp(with e: NSEvent) {
+            let hecho = actual
+            actual = []
+            if !hecho.isEmpty { alTerminar(hecho) }
+        }
+
+        override func draw(_ sucio: NSRect) {
+            guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+            let marco = CGPath(roundedRect: bounds, cornerWidth: Estilo.radio, cornerHeight: Estilo.radio, transform: nil)
+            ctx.addPath(marco)
+            ctx.setFillColor(.white)
+            ctx.fillPath()
+            ctx.setStrokeColor(CGColor(srgbRed: 0.05, green: 0.1, blue: 0.3, alpha: 1))
+            ctx.setLineWidth(2.5)
+            ctx.setLineCap(.round)
+            ctx.setLineJoin(.round)
+            for t in trazos + [actual] { ctx.addPath(Figura.camino(t.map { CGPoint(x: $0.x * bounds.width, y: $0.y * bounds.height) })) }
+            ctx.strokePath()
         }
     }
 }
