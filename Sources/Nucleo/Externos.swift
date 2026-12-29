@@ -141,21 +141,74 @@ enum ConExternos {
     }
 
     static func office(_ url: URL, en carpeta: URL?) async throws -> Resultado {
-        let soffice = try Externo.libreOffice.exigir()
+        let soffice = try Externo.libreOffice.exigir(), nombre = url.lastPathComponent, datos = try Archivos.leer(url)
+        // LibreOffice convierte un archivo sin contenido en una página en blanco.
+        guard !datos.isEmpty else { throw ErrorPDF("\(nombre) está vacío.") }
         return try await Externo.conCarpeta { c in
+            let letras = c.appendingPathComponent("letras.conf")
+            try Self.letras.write(to: letras, atomically: true, encoding: .utf8)
+            var orden = ["-env:UserInstallation=\(c.appendingPathComponent("perfil").absoluteString)", "--headless", "--convert-to", "pdf", "--outdir", c.path]
+            if url.pathExtension.lowercased() == "csv" { orden.append("--infilter=\(filtroCsv(datos))") }
             // Con un perfil propio funciona aunque LibreOffice esté abierto.
-            let registro = try await Externo.correr(soffice, [
-                "-env:UserInstallation=\(c.appendingPathComponent("perfil").absoluteString)", "--headless", "--convert-to", "pdf",
-                "--outdir", c.path, url.path,
-            ])
-            let hecho = c.appendingPathComponent(url.deletingPathExtension().lastPathComponent).appendingPathExtension("pdf")
-            guard FileManager.default.fileExists(atPath: hecho.path) else {
-                throw ErrorPDF("LibreOffice no pudo convertir \(url.lastPathComponent). \(registro.split(separator: "\n").last ?? "")")
+            do {
+                _ = try await Externo.correr(soffice, orden + [url.path], entorno: ["FONTCONFIG_FILE": letras.path])
+            } catch let e as ErrorPDF where e.mensaje.contains("could not be loaded") {
+                throw ErrorPDF("LibreOffice no pudo abrir \(nombre). Puede estar dañado o tener contraseña.")
             }
+            let hecho = c.appendingPathComponent(url.deletingPathExtension().lastPathComponent).appendingPathExtension("pdf")
+            guard FileManager.default.fileExists(atPath: hecho.path) else { throw ErrorPDF("LibreOffice no pudo convertir \(nombre).") }
             let salida = Archivos.salida(para: url, sufijo: "", en: carpeta)
             try Archivos.guardar(try Archivos.leer(hecho), en: salida)
             return Resultado(archivos: [salida])
         }
+    }
+
+    /// Sin ventana, LibreOffice solo ve las letras que trae adentro. Aquí se le dice dónde están las del Mac y las de
+    /// Office, para que el texto ocupe lo mismo que en Word. Si una no está, usa Helvetica Neue. La letra Symbol se deja por
+    /// fuera porque con ella las viñetas salen como cuadros vacíos, y LibreOffice trae una propia para esos signos.
+    private static var letras: String {
+        let casa = NSHomeDirectory(), office = ["Word", "Excel", "PowerPoint"].map { "/Applications/Microsoft \($0).app/Contents/Resources/DFonts" }
+        let deOffice = office.first { FileManager.default.fileExists(atPath: $0) }
+        let carpetas = ["/System/Library/Fonts", "/Library/Fonts", "\(casa)/Library/Fonts"] + [deOffice].compactMap { $0 }
+        let guardadas = URL.cachesDirectory.appendingPathComponent("Entrehojas/letras").path
+        func xml(_ s: String) -> String { s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;") }
+        return """
+        <?xml version="1.0"?>
+        <!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+        <fontconfig>
+        \(carpetas.map { "<dir>\(xml($0))</dir>" }.joined(separator: "\n"))
+        <cachedir>\(xml(guardadas))</cachedir>
+        <selectfont><rejectfont><glob>*/Symbol.ttf</glob><glob>*/symbol.ttf</glob></rejectfont></selectfont>
+        <match><edit name="family" mode="append_last"><string>Helvetica Neue</string></edit></match>
+        </fontconfig>
+        """
+    }
+
+    /// Cómo leer un CSV: con qué signo separa, en qué codificación está y todas las columnas como texto, para que 450.000
+    /// no se vuelva 450 según el idioma del Mac.
+    static func filtroCsv(_ datos: Data) -> String {
+        let signos = Array("\t;|,".utf8)
+        var filas: [[Int]] = [], fila = [0, 0, 0, 0], comillas = false, vacia = true
+        for b in datos {
+            if b == 0x22 { comillas.toggle() }
+            if b == 0x0A, !comillas {
+                if !vacia { filas.append(fila) }
+                (fila, vacia) = ([0, 0, 0, 0], true)
+            } else if b > 0x20 || b == 0x09 {
+                vacia = false
+                if !comillas, let i = signos.firstIndex(of: b) { fila[i] += 1 }
+            }
+        }
+        if !vacia { filas.append(fila) }
+        // El separador sale en todos los renglones. Si ninguno cumple, por ejemplo por una nota al final, es el más usado.
+        let primeras = filas.prefix(50)
+        func veces(_ i: Int) -> Int { primeras.reduce(0) { $0 + $1[i] } }
+        let signo = signos.indices.first { i in !primeras.isEmpty && primeras.allSatisfy { $0[i] > 0 } } ?? signos.indices.max { veces($0) < veces($1) }!
+        let columnas = (filas.map { $0[signo] }.max() ?? 0) + 1
+        // Los números son los que usa LibreOffice: 76 es UTF-8, 65535 es UTF-16 y 1 es la codificación de Windows.
+        let utf16 = datos.starts(with: [0xFF, 0xFE]) || datos.starts(with: [0xFE, 0xFF])
+        let codigo = utf16 ? 65535 : String(data: datos, encoding: .utf8) != nil ? 76 : 1
+        return "Text - txt - csv (StarCalc):\(signos[signo]),34,\(codigo),1," + (1...columnas).map { "\($0)/2" }.joined(separator: "/")
     }
 
     static func markdown(_ url: URL, en carpeta: URL?) async throws -> Resultado {

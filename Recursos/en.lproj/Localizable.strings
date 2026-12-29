@@ -186,7 +186,9 @@
 "No se pudo abrir %@. %@" = "Could not open %@. %@";
 "Ghostscript quitó elementos que PDF/A no permite. Revisa el resultado antes de borrar el original." = "Ghostscript removed elements that PDF/A does not allow. Check the result before deleting the original.";
 "Ghostscript no pudo dejar %@ como PDF/A. %@" = "Ghostscript could not turn %@ into PDF/A. %@";
-"LibreOffice no pudo convertir %@. %@" = "LibreOffice could not convert %@. %@";
+"LibreOffice no pudo convertir %@." = "LibreOffice could not convert %@.";
+"LibreOffice no pudo abrir %@. Puede estar dañado o tener contraseña." = "LibreOffice could not open %@. It may be damaged or password-protected.";
+"%@ está vacío." = "%@ is empty.";
 "Docling no devolvió ningún texto de %@." = "Docling did not return any text from %@.";
 "Docling no tiene sus modelos en el equipo. Se bajan una vez, en la Terminal, con: docling-tools models download" = "Docling does not have its models on this Mac. Download them once, in Terminal, with: docling-tools models download";
 "LibreOffice no está instalado. Se instala en la Terminal con: %@" = "LibreOffice is not installed. Install it in Terminal with: %@";
