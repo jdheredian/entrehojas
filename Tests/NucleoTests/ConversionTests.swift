@@ -104,6 +104,27 @@ import Testing
         #expect(d.unlock(withPassword: "abc") && d.pageCount == 3)
     }
 
+    /// Necesita Docling: DOCLING=/ruta/docling scripts/probar.sh --filter markdown
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["DOCLING"] != nil)) func markdownConTildesEImagenes() async throws {
+        Externo.docling.fijar(ProcessInfo.processInfo.environment["DOCLING"].map { URL(fileURLWithPath: $0) })
+        defer { Externo.docling.fijar(nil) }
+        let t = try Taller(), a = try EstructuraTests.mezcla(t)
+        let r = try await Ejecutor.correr(.pdfAMarkdown, [a], Opciones(), en: nil).archivos[0], s = try String(contentsOf: r, encoding: .utf8)
+        #expect(s.contains("Este renglón se queda"), "\(s)")
+        let enlace = try #require(s.firstMatch(of: #/\]\(([^)]+)\)/#)).1.removingPercentEncoding!
+        #expect(FileManager.default.fileExists(atPath: t.carpeta.appendingPathComponent(enlace).path), "\(enlace)")
+    }
+
+    /// Necesita un modelo abierto en el equipo: RESUMIR=1 scripts/probar.sh --filter resumir
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["RESUMIR"] != nil)) func resumirConModeloLocal() async throws {
+        let t = try Taller(), frases = ["El contrato de arriendo empieza el 1 de febrero de 2027 y dura doce meses.", "El canon mensual es de 1.850.000 pesos y se paga los primeros cinco días.",
+                                         "El arrendatario entrega un depósito de 3.700.000 pesos.", "Las reparaciones estructurales las paga el arrendador."]
+        let a = try t.pdf("arriendo.pdf", [{ c in for (i, f) in frases.enumerated() { Taller.texto(f, 72, 700 - 20 * Double(i))(c) } }])
+        let r = try await Ejecutor.correr(.resumir, [a], Opciones(), en: nil)
+        print("RESUMEN:", r.texto ?? "")
+        #expect(r.texto?.contains("1.850.000") == true)
+    }
+
     @Test func partirTextoNoPierdeNada() {
         let s = (0..<500).map { "Párrafo \($0) con algo de texto." }.joined(separator: "\n") + String(repeating: "x", count: 5000)
         let p = Resumir.partes(s, de: 1000)

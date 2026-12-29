@@ -1,0 +1,157 @@
+#if DEBUG
+import AppKit
+import Nucleo
+import SwiftUI
+
+/// Guarda una imagen de cada pantalla para revisar el diseño. Solo existe en la versión de prueba:
+/// scripts/construir.sh --captura, y después se abre con CAPTURA=/carpeta y ARCHIVOS=a.pdf:b.pdf.
+@MainActor
+enum Captura {
+    static func empezar(_ modelo: Modelo) async {
+        let e = ProcessInfo.processInfo.environment
+        guard let carpeta = e["CAPTURA"].map({ URL(fileURLWithPath: $0) }) else { return }
+        if e["OSCURO"] != nil { NSApp.appearance = NSAppearance(named: .darkAqua) } else { NSApp.appearance = NSAppearance(named: .aqua) }
+        modelo.destino = carpeta
+        NSApp.activate()
+        var ventana: NSWindow?
+        for _ in 0..<50 where ventana == nil {
+            try? await Task.sleep(for: .milliseconds(100))
+            ventana = NSApp.windows.first { $0.contentView != nil && $0.isVisible && $0.frame.width > 400 }
+        }
+        guard let v = ventana else { return NSApp.terminate(nil) }
+        v.setContentSize(NSSize(width: Double(e["ANCHO"] ?? "") ?? 1180, height: 760))
+        await foto(v, carpeta, "vacia")
+        modelo.agregar((e["ARCHIVOS"] ?? "").split(separator: ":").map { URL(fileURLWithPath: String($0)) })
+        let pedidas = e["FUNCIONES"]?.split(separator: ",").map(String.init)
+        for f in Funcion.allCases where pedidas?.contains(f.rawValue) ?? true {
+            modelo.seccion = .funcion(f)
+            await foto(v, carpeta, f.rawValue)
+        }
+        if pedidas?.contains("correr") ?? true {
+            modelo.seccion = .funcion(.numerar)
+            try? await Task.sleep(for: .milliseconds(200))
+            modelo.correr(.numerar)
+            while modelo.trabajo.corriendo { try? await Task.sleep(for: .milliseconds(50)) }
+            await foto(v, carpeta, "terminado")
+        }
+        if pedidas?.contains("flujos") ?? true {
+            let antes = modelo.flujos
+            modelo.flujos = [Flujograma(nombre: "Entrega", pasos: [Paso(.unir), Paso(.numerar), Paso(.proteger)])]
+            modelo.seccion = .flujos
+            await foto(v, carpeta, "flujos")
+            modelo.flujos = antes
+        }
+        let manos = Manos(modelo: modelo, v: v, carpeta: carpeta)
+        if pedidas?.contains("gestos1") ?? false { await manos.marcarYEscribir() }
+        if pedidas?.contains("gestos2") ?? false { await manos.organizarYLlenar() }
+        if let escaneado = e["ESCANEADO"] { await manos.escanear(URL(fileURLWithPath: escaneado)) }
+        modelo.destino = nil
+        NSApp.terminate(nil)
+    }
+
+    static func foto(_ v: NSWindow, _ carpeta: URL, _ nombre: String) async {
+        try? await Task.sleep(for: .milliseconds(900))
+        // Una app puede fotografiar su propia ventana sin pedir permiso. El SDK nuevo ya no publica esta función.
+        typealias Foto = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+        guard let f = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage"),
+              let img = unsafeBitCast(f, to: Foto.self)(.null, 1 << 3, UInt32(v.windowNumber), 1 << 0 | 1 << 4)?.takeRetainedValue() else { return }
+        try? NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:])?.write(to: carpeta.appendingPathComponent("\(nombre).png"))
+    }
+}
+
+/// Usa la app con clics y teclas, como lo haría una persona. Los puntos van desde arriba a la izquierda.
+@MainActor
+private struct Manos {
+    let modelo: Modelo
+    let v: NSWindow
+    let carpeta: URL
+
+    private func raton(_ tipo: NSEvent.EventType, _ p: CGPoint) {
+        let q = NSPoint(x: p.x, y: v.frame.height - p.y)
+        if let e = NSEvent.mouseEvent(with: tipo, location: q, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: v.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { NSApp.sendEvent(e) }
+    }
+    private func arrastrar(_ puntos: [CGPoint]) async {
+        raton(.leftMouseDown, puntos[0])
+        for p in puntos.dropFirst() {
+            try? await Task.sleep(for: .milliseconds(20))
+            raton(.leftMouseDragged, p)
+        }
+        raton(.leftMouseUp, puntos.last!)
+        try? await Task.sleep(for: .milliseconds(200))
+    }
+    private func tecla(_ s: String, _ codigo: UInt16, _ m: NSEvent.ModifierFlags = []) {
+        for t in [NSEvent.EventType.keyDown, .keyUp] {
+            if let e = NSEvent.keyEvent(with: t, location: .zero, modifierFlags: m, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: v.windowNumber, context: nil, characters: s, charactersIgnoringModifiers: s, isARepeat: false, keyCode: codigo) { NSApp.sendEvent(e) }
+        }
+    }
+    private func correr() async {
+        tecla("\r", 36, .command)
+        try? await Task.sleep(for: .milliseconds(300))
+        while modelo.trabajo.corriendo { try? await Task.sleep(for: .milliseconds(50)) }
+    }
+    private func abrir(_ f: Funcion) async {
+        modelo.seccion = .funcion(f)
+        try? await Task.sleep(for: .milliseconds(700))
+    }
+
+    private func foto(_ nombre: String) async { await Captura.foto(v, carpeta, nombre) }
+
+    func marcarYEscribir() async {
+        await abrir(.censurar)
+        await arrastrar([CGPoint(x: 320, y: 150), CGPoint(x: 380, y: 170), CGPoint(x: 440, y: 185)])
+        await correr()
+        await foto("gesto-censurar")
+
+        await abrir(.editarTexto)
+        raton(.leftMouseDown, CGPoint(x: 370, y: 164))
+        raton(.leftMouseUp, CGPoint(x: 370, y: 164))
+        try? await Task.sleep(for: .milliseconds(900))
+        tecla("a", 0, .command)
+        (v.firstResponder as? NSTextView)?.insertText("Renglón cambiado en la app", replacementRange: NSRange(location: NSNotFound, length: 0))
+        try? await Task.sleep(for: .milliseconds(200))
+        await foto("gesto-editar-1")
+        tecla("\r", 36)
+        try? await Task.sleep(for: .milliseconds(700))
+        await correr()
+        await foto("gesto-editar-2")
+
+        await abrir(.firmar)
+        await arrastrar((0...24).map { i in CGPoint(x: 900 + Double(i) * 9, y: 300 + 35 * sin(Double(i) / 2)) })
+        await arrastrar([CGPoint(x: 500, y: 550), CGPoint(x: 600, y: 600), CGPoint(x: 720, y: 640)])
+        await correr()
+        await foto("gesto-firmar")
+
+        await abrir(.recortar)
+        await arrastrar([CGPoint(x: 300, y: 80), CGPoint(x: 500, y: 300), CGPoint(x: 700, y: 640)])
+        await correr()
+        await foto("gesto-recortar")
+    }
+
+    func organizarYLlenar() async {
+        await abrir(.organizar)
+        raton(.leftMouseDown, CGPoint(x: 390, y: 300))
+        raton(.leftMouseUp, CGPoint(x: 390, y: 300))
+        try? await Task.sleep(for: .milliseconds(500))
+        tecla("\u{7F}", 51)
+        try? await Task.sleep(for: .milliseconds(300))
+        await correr()
+        await foto("gesto-organizar")
+
+        await abrir(.formularios)
+        raton(.leftMouseDown, CGPoint(x: 888, y: 232))
+        raton(.leftMouseUp, CGPoint(x: 888, y: 232))
+        try? await Task.sleep(for: .milliseconds(300))
+        await arrastrar([CGPoint(x: 500, y: 200), CGPoint(x: 600, y: 210), CGPoint(x: 760, y: 224)])
+        await correr()
+        await foto("gesto-formularios")
+    }
+
+    /// Entrega un archivo como lo hace el iPhone al escanear.
+    func escanear(_ archivo: URL) async {
+        modelo.seccion = .funcion(.ocr)
+        guard let p = NSItemProvider(contentsOf: archivo) else { return }
+        await modelo.recibir([p])
+        await foto("gesto-escanear")
+    }
+}
+#endif

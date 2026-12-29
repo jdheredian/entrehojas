@@ -162,9 +162,13 @@ enum ConExternos {
         let docling = try Externo.docling.exigir()
         _ = try Archivos.abrir(url)
         return try await Externo.conCarpeta { c in
+            // Sin la tabla de letras, Docling también pierde las tildes de los PDF hechos en macOS.
+            let previo = try Archivos.abrirEstructura(url), entrada = c.appendingPathComponent("texto.pdf")
+            previo.completarToUnicode()
+            try previo.escribir().write(to: entrada)
             do {
                 // Sin conexión: los modelos ya tienen que estar en el equipo.
-                _ = try await Externo.correr(docling, [url.path, "--to", "md", "--image-export-mode", "referenced", "--output", c.path],
+                _ = try await Externo.correr(docling, [entrada.path, "--to", "md", "--image-export-mode", "referenced", "--output", c.path],
                                              entorno: ["HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"])
             } catch let e as ErrorPDF where e.mensaje.contains("offline") || e.mensaje.contains("LocalEntryNotFound") {
                 throw ErrorPDF("Docling no tiene sus modelos en el equipo. Se bajan una vez, en la Terminal, con: docling-tools models download")
@@ -178,7 +182,8 @@ enum ConExternos {
             if FileManager.default.fileExists(atPath: c.appendingPathComponent(imagenes).path) {
                 let destino = Archivos.libre(salida.deletingLastPathComponent(), "\(salida.deletingPathExtension().lastPathComponent) (imágenes)", "")
                 try FileManager.default.moveItem(at: c.appendingPathComponent(imagenes), to: destino)
-                let enlace = destino.lastPathComponent.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? destino.lastPathComponent
+                // Un paréntesis sin codificar corta el enlace de Markdown.
+                let enlace = destino.lastPathComponent.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(.init(charactersIn: "()"))) ?? destino.lastPathComponent
                 for forma in [c.appendingPathComponent(imagenes).path, imagenes] { texto = texto.replacingOccurrences(of: "](\(forma)", with: "](\(enlace)") }
             }
             try Archivos.guardar(Data(texto.utf8), en: salida)

@@ -40,7 +40,7 @@ import Testing
 
     @Test func recortarCambiaLoVisible() throws {
         let t = try Taller(), a = try t.numerado("a", 1)
-        let r = try Paginas.recortar(a, zona: CGRect(x: 0, y: 0.5, width: 1, height: 0.5), en: nil)
+        let r = try Paginas.recortar(a, marca: CGRect(x: 0, y: 396, width: 612, height: 396), en: 0, soloEsa: false, carpeta: nil)
         #expect(PDFDocument(url: r.archivos[0])!.page(at: 0)!.bounds(for: .cropBox) == CGRect(x: 0, y: 396, width: 612, height: 396))
     }
 
@@ -82,5 +82,34 @@ import Testing
         #expect(!PDFDocument(url: d)!.isEncrypted)
         #expect(textos(d) == textos(a))
         #expect(try DocPDF(Data(contentsOf: d)).paginas().count == 2)
+    }
+}
+
+@Suite struct FormulariosTests {
+    @Test func llenarYAplanar() throws {
+        let t = try Taller(), a = try t.numerado("a", 1), doc = PDFDocument(url: a)!
+        let campo = Formularios.agregar(.texto, a: doc, pagina: 0, zona: CGRect(x: 72, y: 500, width: 200, height: 20))!
+        campo.widgetStringValue = "Valor escrito"
+        Formularios.agregar(.casilla, a: doc, pagina: 0, zona: CGRect(x: 72, y: 460, width: 14, height: 14))!.buttonWidgetState = .onState
+        let r = try Formularios.guardar(doc, origen: a, aplanar: false, en: nil).archivos[0], leido = PDFDocument(url: r)!
+        #expect(Formularios.campos(leido).map(\.fieldName) == ["Campo 1", "Campo 2"])
+        #expect(Formularios.campos(leido)[0].widgetStringValue == "Valor escrito")
+        #expect(Formularios.campos(leido)[1].buttonWidgetState == .onState)
+        let plano = try Formularios.guardar(doc, origen: a, aplanar: true, en: nil).archivos[0]
+        #expect(Formularios.campos(PDFDocument(url: plano)!).isEmpty)
+        #expect(textos(plano)[0].contains("Valor escrito"))
+    }
+
+    /// Un campo agregado a un documento que ya tenía formulario queda en la lista de campos junto a los anteriores.
+    @Test func agregarAUnFormulario() throws {
+        let t = try Taller(), a = try t.numerado("a", 1), doc = PDFDocument(url: a)!
+        Formularios.agregar(.texto, a: doc, pagina: 0, zona: CGRect(x: 72, y: 500, width: 200, height: 20))
+        let uno = try Formularios.guardar(doc, origen: a, aplanar: false, en: nil).archivos[0], otra = PDFDocument(url: uno)!
+        Formularios.agregar(.casilla, a: otra, pagina: 0, zona: CGRect(x: 72, y: 460, width: 14, height: 14))
+        let dos = try Formularios.guardar(otra, origen: uno, aplanar: false, en: nil).archivos[0]
+        let e = try DocPDF(Data(contentsOf: dos))
+        let campos = e.resolver(e.resolver(e.obtener(e.raiz).diccionario?["AcroForm"]).diccionario?["Fields"]).lista ?? []
+        #expect(Set(campos.compactMap { e.resolver($0).diccionario?["T"]?.texto }) == ["Campo 1", "Campo 2"])
+        #expect(Formularios.campos(PDFDocument(url: dos)!).count == 2)
     }
 }

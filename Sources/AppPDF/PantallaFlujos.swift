@@ -1,0 +1,94 @@
+import Nucleo
+import SwiftUI
+
+/// Varios pasos seguidos sobre los mismos archivos, guardados con un nombre.
+struct PantallaFlujos: View {
+    @Environment(Modelo.self) private var modelo
+    @State private var elegido: UUID?
+    @State private var clave = ""
+    @State private var porBorrar = false
+
+    var body: some View {
+        @Bindable var modelo = modelo
+        let i = modelo.flujos.firstIndex { $0.id == elegido }
+        VStack(spacing: 0) {
+            HStack(alignment: .top, spacing: 24) {
+                VStack(alignment: .leading, spacing: 16) {
+                    Encabezado(titulo: "Flujos de trabajo", texto: "Hace varios pasos seguidos con un solo clic. Por ejemplo, unir, numerar y comprimir.")
+                    ListaArchivos(ordenable: true)
+                }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        HStack {
+                            Picker("Flujo", selection: $elegido) {
+                                if modelo.flujos.isEmpty { Text("Sin flujos").tag(UUID?.none) }
+                                ForEach(modelo.flujos) { Text($0.nombre).tag(Optional($0.id)) }
+                            }
+                            .labelsHidden()
+                            Button("Nuevo") {
+                                let f = Flujograma(nombre: "Flujo \(modelo.flujos.count + 1)", pasos: [])
+                                modelo.flujos.append(f)
+                                elegido = f.id
+                            }
+                            .buttonStyle(BotonSimple())
+                        }
+                        if let aviso = modelo.avisoFlujos { Text(aviso).foregroundStyle(Estilo.error) }
+                        if let i { editor($modelo.flujos[i]) } else { Text("Crea un flujo con Nuevo y agrégale los pasos.").foregroundStyle(Estilo.suave) }
+                    }
+                    .padding(.vertical, 2)
+                }
+                .frame(width: 330)
+                .scrollBounceBehavior(.basedOnSize)
+            }
+            .padding(24)
+            BarraAccion(verbo: "Correr flujo", activo: i != nil && !modelo.flujos[i!].pasos.isEmpty && !modelo.utiles.isEmpty) {
+                guard let i else { return }
+                let (f, u, k, d) = (modelo.flujos[i], modelo.utiles, clave, modelo.destino)
+                modelo.trabajo.correr { try await Ejecutor.correr(f, u, clave: k, en: d, $0) }
+            }
+        }
+        .onAppear { if elegido == nil { elegido = modelo.flujos.first?.id } }
+        .onChange(of: elegido) { porBorrar = false }
+    }
+
+    @ViewBuilder private func editor(_ f: Binding<Flujograma>) -> some View {
+        Campo(nombre: "Nombre", ayuda: "También se agrega al nombre del archivo.") { TextField("", text: f.nombre).textFieldStyle(.roundedBorder) }
+        ForEach(f.pasos) { p in
+            let n = f.wrappedValue.pasos.firstIndex { $0.id == p.wrappedValue.id } ?? 0
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 6) {
+                    Text("\(n + 1). \(p.wrappedValue.funcion.nombre)").font(.fira(13, .medium))
+                    Spacer()
+                    Button("Subir") { f.wrappedValue.pasos.swapAt(n, n - 1) }.disabled(n == 0)
+                    Button("Quitar") { f.wrappedValue.pasos.remove(at: n) }
+                }
+                .buttonStyle(BotonSimple())
+                if FormularioOpciones.tiene(p.wrappedValue.funcion) { FormularioOpciones(funcion: p.wrappedValue.funcion, o: p.opciones, enFlujo: true) }
+            }
+            .padding(12)
+            .background(Estilo.superficie, in: RoundedRectangle(cornerRadius: Estilo.radio))
+            .overlay(RoundedRectangle(cornerRadius: Estilo.radio).stroke(Estilo.linea))
+        }
+        Menu("Agregar paso") {
+            ForEach(Funcion.encadenables) { x in Button(x.nombre) { f.wrappedValue.pasos.append(Paso(x)) } }
+        }
+        .fixedSize()
+        if f.wrappedValue.pasos.contains(where: { [.proteger, .desbloquear].contains($0.funcion) }) {
+            Campo(nombre: "Contraseña", ayuda: "Se pide cada vez y no se guarda.") { SecureField("", text: $clave).textFieldStyle(.roundedBorder) }
+        }
+        HStack {
+            if porBorrar {
+                Text("¿Borrar \(f.wrappedValue.nombre)?").lineLimit(1)
+                Button("Cancelar") { porBorrar = false }.keyboardShortcut(.cancelAction)
+                Button("Borrar") {
+                    let id = f.wrappedValue.id
+                    elegido = modelo.flujos.first { $0.id != id }?.id
+                    modelo.flujos.removeAll { $0.id == id }
+                }
+            } else {
+                Button("Borrar flujo") { porBorrar = true }
+            }
+        }
+        .buttonStyle(BotonSimple())
+    }
+}

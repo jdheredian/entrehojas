@@ -74,10 +74,13 @@ public enum Paginas {
         return Resultado(archivos: [salida])
     }
 
-    /// Recorta las páginas. `zona` va de 0 a 1 sobre la página como se ve, con el origen abajo a la izquierda.
-    public static func recortar(_ url: URL, zona: CGRect, paginas: Set<Int>? = nil, en carpeta: URL?) throws -> Resultado {
-        try recortar(url, en: carpeta, paginas) { t in
-            CGRect(x: zona.minX * t.width, y: zona.minY * t.height, width: zona.width * t.width, height: zona.height * t.height)
+    /// Deja visible solo lo marcado en una página. En las demás se recorta la misma parte, según su tamaño.
+    public static func recortar(_ url: URL, marca: CGRect, en pagina: Int, soloEsa: Bool, carpeta: URL?) throws -> Resultado {
+        let doc = try Archivos.abrirEstructura(url), paginas = doc.paginas()
+        guard pagina < paginas.count else { throw ErrorPDF("Falta la página \(pagina + 1).") }
+        let t = doc.tamanoVisible(paginas[pagina]), v = marca.applying(doc.deVistaAPagina(paginas[pagina]).inverted())
+        return try recortar(url, en: carpeta, soloEsa ? [pagina] : nil) { x in
+            CGRect(x: v.minX / t.width * x.width, y: v.minY / t.height * x.height, width: v.width / t.width * x.width, height: v.height / t.height * x.height)
         }
     }
 

@@ -16,7 +16,7 @@ public enum Funcion: String, CaseIterable, Codable, Identifiable, Sendable {
         switch self {
         case .unir: "Unir PDF"
         case .dividir: "Dividir PDF"
-        case .organizar: "Ordenar, rotar, quitar y extraer páginas"
+        case .organizar: "Organizar páginas"
         case .recortar: "Recortar márgenes"
         case .editarTexto: "Editar texto"
         case .numerar: "Numerar páginas"

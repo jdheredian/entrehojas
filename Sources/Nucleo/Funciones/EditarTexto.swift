@@ -122,6 +122,14 @@ public enum EditarTexto {
 
     public static func aplicar(_ url: URL, _ cambios: [Cambio], _ agregados: [Agregado], en carpeta: URL?) throws -> Resultado {
         guard !cambios.isEmpty || !agregados.isEmpty else { throw ErrorPDF("Todavía no has cambiado ningún texto.") }
+        let (datos, avisos) = try editar(url, cambios, agregados)
+        let salida = Archivos.salida(para: url, sufijo: Funcion.editarTexto.sufijo, en: carpeta)
+        try Archivos.guardar(datos, en: salida)
+        return Resultado(archivos: [salida], avisos: avisos)
+    }
+
+    /// El PDF con los cambios, sin guardarlo. Sirve para mostrar cómo va quedando.
+    public static func editar(_ url: URL, _ cambios: [Cambio], _ agregados: [Agregado]) throws -> (datos: Data, avisos: [String]) {
         let doc = try Archivos.abrirEstructura(url), paginas = doc.paginas()
         var avisos: Set<String> = []
         for (i, grupo) in Dictionary(grouping: cambios, by: \.pagina) {
@@ -152,8 +160,6 @@ public enum EditarTexto {
                 }
             }
         }
-        let salida = Archivos.salida(para: url, sufijo: Funcion.editarTexto.sufijo, en: carpeta)
-        try Archivos.guardar(doc.escribir(), en: salida)
-        return Resultado(archivos: [salida], avisos: avisos.sorted())
+        return (doc.escribir(), avisos.sorted())
     }
 }
