@@ -1,0 +1,134 @@
+# App PDF
+
+App de Mac para trabajar con archivos PDF sin subirlos a internet. Hace en el equipo lo que hacen páginas como iLovePDF y no pide cuenta ni tiene límite de archivos.
+
+[English version below](#english)
+
+![La función Censurar con los datos personales que encontró](docs/censurar.png)
+
+## Qué hace
+
+| Grupo | Funciones |
+|---|---|
+| Páginas | Unir, dividir, organizar, recortar, numerar y poner marca de agua. Se puede dividir cada tantas páginas, por rangos, donde aparece un texto, por los capítulos del índice o en cada página en blanco |
+| Contenido | Cambiar el texto, agregar texto, imágenes y formas, resaltar, llenar y crear formularios, reconocer el texto de un escaneado, comparar dos versiones, traducir y resumir |
+| Convertir a PDF | Imágenes, páginas HTML guardadas y documentos de Word, Excel y PowerPoint |
+| Convertir desde PDF | Word, Excel, PowerPoint, imágenes, Markdown y PDF/A |
+| Archivo | Comprimir y reparar |
+| Seguridad | Firmar con un trazo o con un certificado, censurar, poner contraseña y quitarla |
+| Varios pasos | Flujos de trabajo que hacen varias funciones seguidas |
+
+La app está en español y en inglés. El idioma se cambia en Ajustes y también decide cómo se leen las cifras de una tabla. En español 1.322 es mil trescientos veintidós y en inglés es uno con decimales.
+
+## Instalar
+
+Hace falta un Mac con chip M1 o posterior y macOS 26.
+
+1. Baja el archivo `App-PDF-0.1.zip` de la página de [versiones](https://github.com/jdheredian/app-pdf/releases) y ábrelo.
+2. Pasa App PDF a la carpeta Aplicaciones y ábrela. macOS la bloquea la primera vez, porque la app no tiene la firma de pago de Apple.
+3. Abre Ajustes del Sistema, entra a Privacidad y seguridad, baja hasta el aviso sobre App PDF y escoge Abrir de todos modos.
+
+El tercer paso se hace una sola vez.
+
+## Programas opcionales
+
+La app funciona sin instalar nada más. Estas funciones usan un programa que no viene incluido, por su licencia o por su tamaño. Se instalan en la Terminal y los que llevan `brew` necesitan [Homebrew](https://brew.sh).
+
+| Función | Programa | Se instala con |
+|---|---|---|
+| Word, Excel y PowerPoint a PDF | LibreOffice | `brew install --cask libreoffice` |
+| PDF a PDF/A | Ghostscript | `brew install ghostscript` |
+| PDF a Markdown | Docling | `pip install docling ocrmac` |
+| Resumir, si no se usa Apple Intelligence | Ollama | `brew install ollama` y `ollama pull qwen2.5:7b`, que pesa 4,7 GB |
+
+## Privacidad
+
+La app no envía ningún archivo ni se conecta a internet. Los programas opcionales también trabajan en el equipo. Traducir y resumir con Apple Intelligence usan modelos que macOS baja de Apple una vez.
+
+La app nunca escribe sobre el archivo original. Cada resultado es un archivo nuevo.
+
+## Límites conocidos
+
+- Una conversión a Word, Excel o PowerPoint se parece al original, pero no queda idéntica. Las cifras de un documento importante se revisan contra el PDF.
+- La búsqueda de datos personales para censurar puede dejar pasar alguno. Lo que se marca sí se borra del archivo.
+- La firma con certificado no incluye un sello de tiempo, porque ese sello lo da un servicio en internet.
+- El texto de un escaneado se reconoce en español y en inglés.
+
+## Construir la app
+
+Hacen falta las herramientas de desarrollo de Apple, que se instalan con `xcode-select --install`. No hace falta Xcode.
+
+```bash
+git clone https://github.com/jdheredian/app-pdf.git
+cd app-pdf
+bash scripts/construir.sh --instalar
+```
+
+| Comando | Qué hace |
+|---|---|
+| `bash scripts/construir.sh` | Deja la app en `build/` |
+| `bash scripts/construir.sh --instalar` | La deja en Aplicaciones |
+| `bash scripts/construir.sh --zip` | Arma el archivo para descargar |
+| `bash scripts/probar.sh` | Corre las pruebas |
+| `bash scripts/textos.sh` | Revisa que todos los textos estén en inglés |
+
+El conversor a Word, Excel y PowerPoint ya viene armado en `Recursos/Motor`. Solo si se cambia algo de `motor/` hay que volver a armarlo, con Node 22 o posterior.
+
+```bash
+cd motor
+npm ci
+npm run probar
+npm run empacar
+```
+
+## Cómo está organizado
+
+| Carpeta | Qué tiene |
+|---|---|
+| `Sources/Nucleo` | Las funciones sobre los PDF, sin ventana |
+| `Sources/AppPDF` | La ventana |
+| `Recursos` | El conversor armado, la traducción al inglés y las licencias |
+| `motor` | El código del conversor |
+| `Tests` | Las pruebas y los PDF ficticios que usan |
+
+## Tecnologías
+
+| Tecnología | Para qué se usa |
+|---|---|
+| Swift y SwiftUI | La app y su ventana |
+| PDFKit y Core Graphics | Leer, dibujar y guardar los PDF |
+| Vision | Reconocer el texto de un escaneado |
+| Natural Language | Encontrar nombres de personas para censurarlos |
+| Translation y Foundation Models | Traducir y resumir en el equipo |
+| WebKit | HTML a PDF, con la conexión bloqueada |
+| Security | La firma con certificado |
+| JavaScriptCore | Correr el conversor dentro de la app |
+| [GenOffice](https://github.com/genspark-ai/genoffice) y PDFium | El conversor de PDF a Word, Excel y PowerPoint. Los archivos que cambiaron lo dicen en su encabezado |
+
+Las licencias de lo que va dentro de la app están en [Recursos/Licencias.txt](Recursos/Licencias.txt) y en el menú Ayuda.
+
+## English
+
+App PDF is a Mac app for working with PDF files without uploading them. It does on your Mac what sites like iLovePDF do, with no account and no file limits. The app is available in English and Spanish.
+
+It merges, splits, organizes, crops, numbers and watermarks pages. It edits text, adds images and shapes, highlights, fills and creates forms, recognizes scanned text, compares two versions, translates and summarizes. It converts to and from Word, Excel, PowerPoint and images. It also compresses, repairs, signs, redacts and protects files.
+
+### Install
+
+You need a Mac with an M1 chip or later and macOS 26.
+
+1. Download `App-PDF-0.1.zip` from the [releases page](https://github.com/jdheredian/app-pdf/releases) and open it.
+2. Move App PDF to Applications and open it. macOS blocks it the first time, because the app does not have Apple's paid signature.
+3. Open System Settings, go to Privacy & Security, scroll down to the notice about App PDF and choose Open Anyway.
+
+Some tools need a program that is not included. Office to PDF uses LibreOffice, PDF/A uses Ghostscript, PDF to Markdown uses Docling, and summaries can use Ollama instead of Apple Intelligence. The app tells you how to install each one.
+
+### Build
+
+Install Apple's command line tools with `xcode-select --install`, then run this.
+
+```bash
+git clone https://github.com/jdheredian/app-pdf.git
+cd app-pdf
+bash scripts/construir.sh --instalar
+```

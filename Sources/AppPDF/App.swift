@@ -24,6 +24,11 @@ struct AppPDF: App {
             CommandGroup(replacing: .newItem) {
                 Button("Agregar archivos…") { modelo.escogerArchivos() }.keyboardShortcut("o")
             }
+            CommandGroup(replacing: .help) {
+                Button("Licencias de otros programas") {
+                    if let u = Bundle.main.url(forResource: "Licencias", withExtension: "txt") { NSWorkspace.shared.open(u) }
+                }
+            }
             // Agrega al menú la opción de escanear con la cámara del iPhone.
             ImportFromDevicesCommands()
         }
