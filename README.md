@@ -1,3 +1,5 @@
+![App PDF. Une, convierte, firma y censura archivos PDF en tu Mac, sin subirlos a internet](docs/caratula.png)
+
 # App PDF
 
 App de Mac para trabajar con archivos PDF sin subirlos a internet. Hace en el equipo lo que hacen páginas como iLovePDF y no pide cuenta ni tiene límite de archivos.
