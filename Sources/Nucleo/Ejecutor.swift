@@ -1,0 +1,109 @@
+import Foundation
+import PDFKit
+
+/// Un paso de un flujo de trabajo: la función y lo que se escogió en ella.
+public struct Paso: Codable, Equatable, Identifiable, Sendable {
+    public var id = UUID()
+    public var funcion: Funcion
+    public var opciones: Opciones
+
+    public init(_ funcion: Funcion, _ opciones: Opciones = Opciones()) {
+        self.funcion = funcion
+        self.opciones = opciones
+    }
+}
+
+public struct Flujograma: Codable, Equatable, Identifiable, Sendable {
+    public var id = UUID()
+    public var nombre: String
+    public var pasos: [Paso]
+
+    public init(nombre: String, pasos: [Paso]) {
+        self.nombre = nombre
+        self.pasos = pasos
+    }
+}
+
+public enum Ejecutor {
+    /// Las funciones que toman todos los archivos y devuelven uno solo.
+    private static let juntan: Set<Funcion> = [.unir, .imagenesAPdf]
+
+    /// Corre una función sobre uno o varios archivos. Si uno falla, sigue con los demás y lo informa.
+    public static func correr(_ f: Funcion, _ urls: [URL], _ o: Opciones, en carpeta: URL?, _ progreso: Progreso = Progreso()) async throws -> Resultado {
+        guard !urls.isEmpty else { throw ErrorPDF("Agrega al menos un archivo.") }
+        if juntan.contains(f) || urls.count == 1 { return try await uno(f, urls, o, carpeta, progreso) }
+        var r = Resultado(archivos: []), fallas: [String] = []
+        for (i, url) in urls.enumerated() {
+            try progreso.paso(i, de: urls.count)
+            do {
+                let x = try await uno(f, [url], o, carpeta, Progreso { _, _ in })
+                r.archivos += x.archivos
+                r.avisos += x.avisos.filter { !r.avisos.contains($0) }
+            } catch let e as ErrorPDF {
+                fallas.append(e.mensaje)
+            }
+        }
+        guard !r.archivos.isEmpty else { throw ErrorPDF(fallas.joined(separator: "\n")) }
+        r.avisos += fallas.map { "No se procesó: \($0)" }
+        return r
+    }
+
+    private static func uno(_ f: Funcion, _ urls: [URL], _ o: Opciones, _ c: URL?, _ p: Progreso) async throws -> Resultado {
+        let url = urls[0]
+        switch f {
+        case .unir: return try Paginas.unir(urls, en: c, p)
+        case .dividir: return try Paginas.dividir(url, o, en: c, p)
+        case .recortar: return try Paginas.recortar(url, o, en: c)
+        case .numerar: return try Marcas.numerar(url, o, en: c)
+        case .marcaDeAgua: return try Marcas.marcaDeAgua(url, o, en: c)
+        case .proteger: return try Contrasena.proteger(url, o, en: c)
+        case .desbloquear: return try Contrasena.desbloquear(url, o, en: c)
+        case .imagenesAPdf: return try Imagenes.aPdf(urls, o, en: c, p)
+        case .pdfAImagenes: return try Imagenes.dePdf(url, o, en: c, p)
+        case .htmlAPdf: return try await Html.convertir(url, o, en: c)
+        case .officeAPdf: return try await ConExternos.office(url, en: c)
+        case .pdfAPdfA: return try await ConExternos.pdfA(url, o, en: c)
+        case .pdfAMarkdown: return try await ConExternos.markdown(url, en: c)
+        case .comprimir: return try Comprimir.comprimir(url, o, en: c, p)
+        case .reparar: return try Reparar.reparar(url, en: c)
+        case .ocr: return try Ocr.reconocer(url, o, en: c, p)
+        case .traducir: return try await Traducir.traducir(url, o, en: c, p)
+        case .resumir: return try await Resumir.resumir(url, en: c, p)
+        case .pdfAWord, .pdfAExcel, .pdfAPowerPoint: throw ErrorPDF("El motor que convierte a \(f.nombre.dropFirst(6)) todavía no está incluido en la app.")
+        case .organizar, .editarTexto, .formularios, .comparar, .firmar, .censurar: throw ErrorPDF("\(f.nombre) se hace desde su propia ventana.")
+        }
+    }
+
+    /// Corre un flujo completo. Los resultados intermedios van en una carpeta temporal que se borra.
+    public static func correr(_ flujo: Flujograma, _ urls: [URL], clave: String = "", en carpeta: URL?, _ progreso: Progreso = Progreso()) async throws -> Resultado {
+        guard !flujo.pasos.isEmpty else { throw ErrorPDF("El flujo no tiene pasos.") }
+        guard !urls.isEmpty else { throw ErrorPDF("Agrega al menos un archivo.") }
+        return try await Externo.conCarpeta { c in
+            var actuales = urls, avisos: [String] = []
+            for (i, paso) in flujo.pasos.enumerated() {
+                try progreso.paso(i, de: flujo.pasos.count)
+                let dentro = c.appendingPathComponent("\(i)")
+                try FileManager.default.createDirectory(at: dentro, withIntermediateDirectories: true)
+                var o = paso.opciones
+                o.clave = clave
+                do {
+                    // Un flujo que recibe un solo archivo se salta el paso de unir.
+                    if paso.funcion == .unir, actuales.count == 1 { continue }
+                    let r = try await correr(paso.funcion, actuales, o, en: dentro)
+                    actuales = r.archivos
+                    avisos += r.avisos
+                } catch let e as ErrorPDF {
+                    throw ErrorPDF("El paso \(i + 1), \(paso.funcion.nombre), no terminó. \(e.mensaje)")
+                }
+            }
+            let nombre = flujo.nombre.replacingOccurrences(of: "/", with: "-")
+            let salidas = try actuales.enumerated().map { i, u in
+                let origen = actuales.count == urls.count ? urls[i] : urls[0]
+                let s = Archivos.salida(para: origen, sufijo: nombre, en: carpeta)
+                try Archivos.guardar(try Archivos.leer(u), en: s)
+                return s
+            }
+            return Resultado(archivos: salidas, avisos: avisos)
+        }
+    }
+}

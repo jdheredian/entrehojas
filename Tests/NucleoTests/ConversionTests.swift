@@ -1,0 +1,119 @@
+import Foundation
+import PDFKit
+import Testing
+@testable import Nucleo
+
+@Suite struct ConversionTests {
+    static func consola(_ programa: String, _ args: [String]) async throws -> String { try await Externo.correr(URL(fileURLWithPath: programa), args) }
+
+    @Test func firmaDigitalSeVerificaPorFuera() async throws {
+        let t = try Taller(), a = try t.numerado("a", 2), p12 = t.carpeta.appendingPathComponent("c.p12").path
+        let k = t.carpeta.appendingPathComponent("k.pem").path, c = t.carpeta.appendingPathComponent("c.pem").path
+        _ = try await Self.consola("/usr/bin/openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", k, "-out", c, "-days", "30", "-subj", "/CN=Persona de Prueba"])
+        _ = try await Self.consola("/usr/bin/openssl", ["pkcs12", "-export", "-inkey", k, "-in", c, "-out", p12, "-passout", "pass:prueba"])
+        #expect(throws: ErrorPDF.self) { try Firmar.certificado(URL(fileURLWithPath: p12), clave: "mala") }
+        let cert = try Firmar.certificado(URL(fileURLWithPath: p12), clave: "prueba")
+        #expect(cert.titular == "Persona de Prueba")
+        let zona = CGRect(x: 300, y: 80, width: 200, height: 60)
+        let uno = try Firmar.firmar(a, pagina: 1, zona: zona, .nombre("Persona de Prueba"), certificado: cert, en: nil).archivos[0]
+        let dos = try Firmar.firmar(uno, pagina: 0, zona: zona, .trazos([[CGPoint(x: 0, y: 0), CGPoint(x: 0.5, y: 1), CGPoint(x: 1, y: 0)]], proporcion: 2), certificado: cert, en: nil).archivos[0]
+        #expect(textos(dos).map { $0.contains("de a") } == [true, true])
+        #expect(try Data(contentsOf: dos).starts(with: Data(contentsOf: uno)), "La segunda firma no puede tocar lo ya firmado")
+        #expect(throws: ErrorPDF.self) { try Firmar.firmar(uno, pagina: 0, zona: zona, .nombre("x"), certificado: nil, en: nil) }
+        if FileManager.default.isExecutableFile(atPath: "/opt/homebrew/bin/pdfsig") {
+            let r = try await Self.consola("/opt/homebrew/bin/pdfsig", ["-nocert", dos.path])
+            #expect(r.components(separatedBy: "Signature is Valid").count == 3, "\(r)")
+            var danado = try Data(contentsOf: uno)
+            let i = danado.count / 5
+            danado[i] = danado[i] ^ 1
+            let r2 = (try? await Self.consola("/opt/homebrew/bin/pdfsig", ["-nocert", try t.escribir("d.pdf", danado).path])) ?? ""
+            #expect(!r2.contains("Signature is Valid"))
+        }
+    }
+
+    @Test(.enabled(if: Externo.ghostscript.ruta != nil)) func pdfAQuedaMarcadoYConSuTexto() async throws {
+        let t = try Taller(), a = try EstructuraTests.mezcla(t)
+        let r = try await Ejecutor.correr(.pdfAPdfA, [a], Opciones(), en: nil).archivos[0]
+        #expect(textos(r)[0].contains("Este renglón se queda"))
+        let doc = try DocPDF(Data(contentsOf: r))
+        guard case .flujo(let xmp) = doc.resolver(doc.obtener(doc.raiz).diccionario?["Metadata"]) else { return #expect(Bool(false)) }
+        let s = String(decoding: doc.descomprimir(xmp).datos, as: UTF8.self)
+        #expect(s.contains("part='2'") || s.contains("<pdfaid:part>2") || s.contains("part=\"2\""))
+    }
+
+    @MainActor @Test func htmlConVariasPaginasYSinRed() async throws {
+        let t = try Taller(), renglones = (1...90).map { "<p>Renglón número \($0)</p>" }.joined()
+        let h = try t.escribir("a.html", Data("<meta charset=utf-8><h1>Título ñ</h1><img src='https://example.com/x.png'>\(renglones)".utf8))
+        let r = try await Ejecutor.correr(.htmlAPdf, [h], Opciones(), en: nil), s = textos(r.archivos[0])
+        #expect(s.count > 1 && s[0].contains("Título ñ") && s.joined().contains("Renglón número 90"))
+        #expect(r.avisos.count == 1)
+    }
+
+    @Test func compararMarcaLoQueCambia() throws {
+        let t = try Taller()
+        let a = try t.pdf("a.pdf", [{ c in
+            Taller.texto("El valor del contrato es de 450 pesos y vence en marzo", 72, 700)(c)
+            Taller.texto("La segunda cláusula no cambia", 72, 680)(c)
+        }])
+        let b = try t.pdf("b.pdf", [{ c in
+            Taller.texto("El valor del contrato es de 900 pesos y vence en abril", 72, 700)(c)
+            Taller.texto("La segunda cláusula no cambia", 72, 680)(c)
+        }])
+        let c = try Comparar.comparar(a, b)
+        #expect(c.diferencias.map(\.antes) == ["450", "marzo"] && c.diferencias.map(\.despues) == ["900", "abril"])
+        #expect(c.quitado[0]?.count == 2)
+        #expect(try Comparar.comparar(a, a).diferencias.isEmpty)
+        #expect(PDFDocument(url: try Comparar.informe(a, b, c, en: nil).archivos[0])!.pageCount == 1)
+    }
+
+    @Test func cambiosEnTextosLargos() throws {
+        let a = (0..<20000).map { "p\($0 % 3000)" }
+        var b = a
+        b[5000] = "nueva"
+        b.remove(at: 15000)
+        let r = try Comparar.cambios(a, b)
+        #expect(r.count == 2 && r[0].0 == 5000..<5001)
+    }
+
+    @Test func traducirDejaCadaParrafoEnSuSitio() async throws {
+        let t = try Taller()
+        let a = try t.pdf("a.pdf", [{ c in
+            Taller.texto("Annual report", 72, 720, 20, "Helvetica-Bold")(c)
+            Taller.texto("The company sold more this year than the", 72, 680)(c)
+            Taller.texto("year before, mostly in the north.", 72, 665)(c)
+        }])
+        var vistos: [String] = []
+        let r = try await Traducir.traducir(a, en: nil, Progreso()) { textos in
+            vistos = textos
+            return ["Informe anual", "La empresa vendió más este año que el anterior, sobre todo en el norte del país."]
+        }
+        #expect(vistos == ["Annual report", "The company sold more this year than the year before, mostly in the north."])
+        let d = PDFDocument(url: r.archivos[0])!, s = d.string!.replacingOccurrences(of: "\n", with: " ")
+        #expect(s.contains("Informe anual") && s.contains("La empresa vendió más") && s.contains("norte del país.") && !s.contains("company"))
+        let caja = d.findString("La empresa", withOptions: [])[0].bounds(for: d.page(at: 0)!)
+        #expect(abs(caja.minX - 72) < 3 && caja.minY < 681 && caja.maxY > 681)
+    }
+
+    @Test func flujoEncadenaPasos() async throws {
+        let t = try Taller(), a = try t.numerado("a", 2), b = try t.numerado("b", 1)
+        let f = Flujograma(nombre: "Entrega", pasos: [Paso(.unir), Paso(.numerar), Paso(.proteger)])
+        #expect(try JSONDecoder().decode(Flujograma.self, from: JSONEncoder().encode(f)) == f)
+        let r = try await Ejecutor.correr(f, [a, b], clave: "abc", en: nil)
+        #expect(r.archivos.map(\.lastPathComponent) == ["a (Entrega).pdf"])
+        let d = PDFDocument(url: r.archivos[0])!
+        #expect(d.unlock(withPassword: "abc") && d.pageCount == 3)
+    }
+
+    @Test func partirTextoNoPierdeNada() {
+        let s = (0..<500).map { "Párrafo \($0) con algo de texto." }.joined(separator: "\n") + String(repeating: "x", count: 5000)
+        let p = Resumir.partes(s, de: 1000)
+        #expect(p.allSatisfy { $0.count <= 1001 })
+        #expect(p.joined().filter { !$0.isWhitespace } == s.filter { !$0.isWhitespace })
+    }
+
+    @Test func variosArchivosSigueSiUnoFalla() async throws {
+        let t = try Taller(), a = try t.numerado("a", 1), malo = try t.escribir("malo.pdf", Data("no soy un pdf, solo texto suelto".utf8))
+        let r = try await Ejecutor.correr(.numerar, [malo, a], Opciones(), en: nil)
+        #expect(r.archivos.count == 1 && r.avisos.contains { $0.contains("malo.pdf") })
+    }
+}
