@@ -38,7 +38,7 @@ function cargar(wasmBinary: ArrayBuffer): Promise<PdfiumModule> {
   return pdfium
 }
 
-async function convertir(formato: 'docx' | 'xlsx' | 'pptx', pdf: Uint8Array, wasm: () => ArrayBuffer) {
+async function convertir(formato: 'docx' | 'xlsx' | 'pptx', pdf: Uint8Array, wasm: () => ArrayBuffer, idioma: 'es' | 'en') {
   const opciones = {
     pdfium: await cargar(wasm()),
     ocr: ((png) => nativo.ocr(png)) as OcrEngine,
@@ -49,7 +49,7 @@ async function convertir(formato: 'docx' | 'xlsx' | 'pptx', pdf: Uint8Array, was
   let archivo: Uint8Array
   let paginas: PageResult[]
   if (formato === 'docx') ({ docx: archivo, pageResults: paginas } = await convertPdfToDocx(pdf, opciones))
-  else if (formato === 'xlsx') ({ xlsx: archivo, pageResults: paginas } = await convertPdfToXlsx(pdf, opciones))
+  else if (formato === 'xlsx') ({ xlsx: archivo, pageResults: paginas } = await convertPdfToXlsx(pdf, { ...opciones, decimalMark: idioma === 'en' ? 'dot' : 'comma' }))
   else ({ pptx: archivo, pageResults: paginas } = await convertPdfToPptx(pdf, opciones))
   return { archivo, paginas: JSON.stringify(paginas) }
 }

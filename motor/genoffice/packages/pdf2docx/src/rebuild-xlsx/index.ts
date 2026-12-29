@@ -5,6 +5,8 @@
  *
  * Furniture (repeated headers/footers/page numbers) moves to the sheet
  * header/footer when it has a seat and otherwise stays in the cells.
+ *
+ * Archivo modificado para App PDF: recibe el signo decimal del idioma escogido.
  */
 import {
   extractIrDocument,
@@ -13,6 +15,7 @@ import {
   type PageResult,
 } from '../pipeline'
 import { applyOutputFontSubstitutions } from '../rebuild/fontmap'
+import type { DecimalMark } from './numbers'
 import { rebuildXlsx } from './rebuild'
 
 export interface ConvertXlsxResult {
@@ -28,7 +31,7 @@ export interface ConvertXlsxResult {
 
 export async function convertPdfToXlsx(
   pdf: Uint8Array,
-  opts: ConvertOptions,
+  opts: ConvertOptions & { decimalMark?: DecimalMark },
 ): Promise<ConvertXlsxResult> {
   const { irPages, warnings, pageResults, furnitureHf } = extractIrDocument(pdf, {
     ...opts,
@@ -36,7 +39,7 @@ export async function convertPdfToXlsx(
   })
   // uninstalled embedded families map to metric-compatible stand-ins (P21)
   applyOutputFontSubstitutions(irPages, [])
-  const { xlsx, warnings: xlsxWarnings } = await rebuildXlsx(irPages, furnitureHf)
+  const { xlsx, warnings: xlsxWarnings } = await rebuildXlsx(irPages, furnitureHf, opts.decimalMark)
   return {
     xlsx,
     pages: irPages.length,

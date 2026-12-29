@@ -47,14 +47,14 @@ struct Principal: View {
                 case .funcion(.comparar): PantallaComparar()
                 case .funcion(let f): PantallaArchivos(funcion: f).id(f)
                 case .flujos: PantallaFlujos()
-                case nil: Text("Escoge una función en la lista.").font(.fira(14)).foregroundStyle(Estilo.suave)
+                case nil: Text("Escoge una función en la lista.").font(.letra(14)).foregroundStyle(Estilo.suave)
                 }
             }
             .frame(minWidth: 640, maxWidth: .infinity, maxHeight: .infinity)
             .scrollEdgeEffectHidden()
             .background(Estilo.fondo)
         }
-        .font(.fira(13))
+        .font(.letra(13))
         .foregroundStyle(Estilo.tinta)
         .tint(Estilo.acento)
         .transaction { $0.animation = nil }
@@ -66,12 +66,12 @@ struct BarraLateral: View {
     @State private var busqueda = ""
 
     static let grupos: [(String, [Funcion])] = [
-        ("Páginas", [.unir, .dividir, .organizar, .recortar, .numerar, .marcaDeAgua]),
-        ("Contenido", [.editarTexto, .formularios, .ocr, .comparar, .traducir, .resumir]),
-        ("Convertir a PDF", [.imagenesAPdf, .officeAPdf, .htmlAPdf]),
-        ("Convertir desde PDF", [.pdfAWord, .pdfAExcel, .pdfAPowerPoint, .pdfAImagenes, .pdfAMarkdown, .pdfAPdfA]),
-        ("Archivo", [.comprimir, .reparar]),
-        ("Seguridad", [.firmar, .censurar, .proteger, .desbloquear]),
+        (tr("Páginas"), [.unir, .dividir, .organizar, .recortar, .numerar, .marcaDeAgua]),
+        (tr("Contenido"), [.editarTexto, .formularios, .ocr, .comparar, .traducir, .resumir]),
+        (tr("Convertir a PDF"), [.imagenesAPdf, .officeAPdf, .htmlAPdf]),
+        (tr("Convertir desde PDF"), [.pdfAWord, .pdfAExcel, .pdfAPowerPoint, .pdfAImagenes, .pdfAMarkdown, .pdfAPdfA]),
+        (tr("Archivo"), [.comprimir, .reparar]),
+        (tr("Seguridad"), [.firmar, .censurar, .proteger, .desbloquear]),
     ]
 
     private func coincide(_ s: String) -> Bool { busqueda.isEmpty || s.localizedStandardContains(busqueda) }
@@ -82,12 +82,12 @@ struct BarraLateral: View {
                 let visibles = funciones.filter { coincide($0.nombre) || coincide($0.explicacion) }
                 if !visibles.isEmpty {
                     Section(nombre) {
-                        ForEach(visibles) { Text($0.nombre).font(.fira(13)).lineLimit(1).help($0.nombre).tag(Seccion.funcion($0)) }
+                        ForEach(visibles) { Text($0.nombre).font(.letra(13)).lineLimit(1).help($0.nombre).tag(Seccion.funcion($0)) }
                     }
                 }
             }
-            if coincide("Flujos de trabajo") {
-                Section("Varios pasos") { Text("Flujos de trabajo").font(.fira(13)).tag(Seccion.flujos) }
+            if coincide(tr("Flujos de trabajo")) {
+                Section("Varios pasos") { Text("Flujos de trabajo").font(.letra(13)).tag(Seccion.flujos) }
             }
         }
         .listStyle(.sidebar)
@@ -100,23 +100,24 @@ struct Ajustes: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Programas que la app usa si están instalados").font(.fira(15, .semibold))
+            IdiomaDeLaApp()
+            Text("Programas que la app usa si están instalados").font(.letra(15, .semibold))
             Text("No vienen dentro de la app por su licencia o por su tamaño. Todos trabajan en este equipo.").foregroundStyle(Estilo.suave)
             ForEach(Externo.allCases, id: \.self) { e in
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(e.nombre).font(.fira(13, .medium))
-                        Text(e.paraQue).font(.fira(12)).foregroundStyle(Estilo.suave)
+                        Text(e.nombre).font(.letra(13, .medium))
+                        Text(e.paraQue).font(.letra(12)).foregroundStyle(Estilo.suave)
                     }
                     .frame(width: 210, alignment: .leading)
-                    Text(e.ruta?.path ?? "No está. Se instala con: \(e.comoInstalar)")
-                        .font(.fira(12)).foregroundStyle(Estilo.suave).textSelection(.enabled)
+                    Text(e.ruta?.path ?? tr("No está. Se instala con: \(e.comoInstalar)"))
+                        .font(.letra(12)).foregroundStyle(Estilo.suave).textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Button("Escoger…") {
                         let p = NSOpenPanel()
                         p.treatsFilePackagesAsDirectories = true
                         p.showsHiddenFiles = true
-                        p.message = "Escoge el programa de \(e.nombre)"
+                        p.message = tr("Escoge el programa de \(e.nombre)")
                         if p.runModal() == .OK { e.fijar(p.url) }
                         cambio += 1
                     }
@@ -125,10 +126,35 @@ struct Ajustes: View {
             }
             .id(cambio)
         }
-        .font(.fira(13))
+        .font(.letra(13))
         .foregroundStyle(Estilo.tinta)
         .padding(24)
         .frame(width: 680)
         .background(Estilo.fondo)
+    }
+}
+
+/// macOS escoge el idioma de una app al abrirla, así que el cambio se ve cuando vuelve a abrir.
+private struct IdiomaDeLaApp: View {
+    @State private var elegido = Idioma.deLaApp
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Idioma").font(.letra(15, .semibold))
+            HStack(spacing: 12) {
+                SelectorIdioma(idioma: $elegido).frame(width: 180)
+                Button("Volver a abrir la app") { volverAAbrir() }.buttonStyle(BotonSimple()).disabled(elegido == .deLaApp)
+            }
+            Text("También es el idioma con el que empiezan el OCR, la lectura de cifras y los resúmenes. En cada función se puede escoger otro.").foregroundStyle(Estilo.suave)
+        }
+        .onChange(of: elegido) { UserDefaults.standard.set([elegido.rawValue], forKey: "AppleLanguages") }
+    }
+
+    private func volverAAbrir() {
+        let c = NSWorkspace.OpenConfiguration()
+        c.createsNewApplicationInstance = true
+        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: c) { _, _ in
+            DispatchQueue.main.async { NSApp.terminate(nil) }
+        }
     }
 }

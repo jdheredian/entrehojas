@@ -3,7 +3,9 @@ import Foundation
 
 public struct ErrorPDF: LocalizedError, Equatable {
     public let mensaje: String
-    public init(_ mensaje: String) { self.mensaje = mensaje }
+    public init(_ clave: String.LocalizationValue) { mensaje = tr(clave) }
+    /// Para un mensaje que ya está en el idioma de la app.
+    public init(texto: String) { mensaje = texto }
     public var errorDescription: String? { mensaje }
 }
 

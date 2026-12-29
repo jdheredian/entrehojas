@@ -115,50 +115,115 @@ public enum Traducir {
         }
         let salida = Archivos.salida(para: url, sufijo: Funcion.traducir.sufijo, en: carpeta)
         try Archivos.guardar(doc.escribir(), en: salida)
-        var avisos = ["Es una traducción automática. Revisa las cifras y los nombres antes de usarla."]
-        if !apretadas.isEmpty { avisos.append("La traducción es más larga y quedó con letra más pequeña en la página \(apretadas.sorted().map(String.init).joined(separator: ", ")).") }
-        if !saltadas.isEmpty { avisos.append("No se tradujo la página \(saltadas.map(String.init).joined(separator: ", ")), porque no tiene texto que se pueda cambiar.") }
+        var avisos = [tr("Es una traducción automática. Revisa las cifras y los nombres antes de usarla.")]
+        if !apretadas.isEmpty { avisos.append(tr("Páginas que quedaron con letra más pequeña, porque la traducción es más larga: \(apretadas.sorted().map(String.init).joined(separator: ", ")).")) }
+        if !saltadas.isEmpty { avisos.append(tr("Páginas sin traducir, porque no tienen texto que se pueda cambiar: \(saltadas.map(String.init).joined(separator: ", ")).")) }
         return Resultado(archivos: [salida], avisos: avisos)
     }
 }
 
 public enum Resumir {
-    static let instrucciones = "Resumes documentos en español. Usa solo lo que dice el texto, sin agregar datos. Copia las cifras y los nombres tal como aparecen. Escribe frases completas, sin introducción ni despedida."
+    public enum Modelo: String, Codable, CaseIterable, Sendable { case apple, ollama }
 
-    /// Cuál modelo se puede usar en este equipo, o por qué ninguno.
-    public static func motor() async -> (nombre: String?, motivo: String) {
-        if case .available = SystemLanguageModel.default.availability { return ("Modelo de Apple", "") }
-        if let m = await ollama() { return ("Ollama, \(m)", "") }
-        let apple = switch SystemLanguageModel.default.availability {
-        case .unavailable(.appleIntelligenceNotEnabled): "Apple Intelligence está apagado. Se activa en Ajustes del Sistema."
-        case .unavailable(.modelNotReady): "macOS todavía está bajando el modelo de Apple."
-        default: "Este Mac no tiene el modelo de Apple."
+    /// Cómo está cada modelo en este equipo, y qué hacer para usarlo.
+    public enum Estado: Equatable, Sendable {
+        case listo(String)
+        case appleApagado, appleBajando, sinApple
+        case ollamaSinInstalar, ollamaCerrado, ollamaSinModelos
+
+        public var listo: Bool { if case .listo = self { true } else { false } }
+
+        public var texto: String {
+            switch self {
+            case .listo(let nombre): tr("Listo para usar: \(nombre).")
+            case .appleApagado: tr("Está apagado. Al activarlo, macOS baja su modelo una vez y después resume sin internet.")
+            case .appleBajando: tr("macOS todavía está bajando el modelo. Vuelve a intentar en unos minutos.")
+            case .sinApple: tr("Este Mac no tiene Apple Intelligence. Pide macOS 26 y un chip M1 o posterior.")
+            case .ollamaSinInstalar: tr("No está instalado. Se instala en la Terminal con: \(Externo.ollama.comoInstalar)")
+            case .ollamaCerrado: tr("Está instalado, pero cerrado.")
+            case .ollamaSinModelos: tr("Está abierto, pero sin modelos. Se baja uno en la Terminal con: \("ollama pull qwen2.5:7b"). Pesa 4,7 GB.")
+            }
         }
-        return (nil, "\(apple) La otra opción es Ollama, que tiene que estar abierto.")
+    }
+
+    public static func estado(_ m: Modelo) async -> Estado {
+        switch m {
+        case .apple:
+            switch SystemLanguageModel.default.availability {
+            case .available: return .listo("Apple Intelligence")
+            case .unavailable(.appleIntelligenceNotEnabled): return .appleApagado
+            case .unavailable(.modelNotReady): return .appleBajando
+            default: return .sinApple
+            }
+        case .ollama:
+            guard let hay = await modelosDeOllama() else { return Externo.ollama.ruta == nil ? .ollamaSinInstalar : .ollamaCerrado }
+            return hay.first.map { .listo("Ollama, \($0)") } ?? .ollamaSinModelos
+        }
+    }
+
+    /// El que se usa si la persona no ha escogido.
+    public static func sugerido() async -> Modelo {
+        if await estado(.apple).listo { return .apple }
+        return await estado(.ollama).listo ? .ollama : .apple
+    }
+
+    /// Abre Ollama en este equipo y espera a que responda.
+    public static func abrirOllama() async throws {
+        guard let programa = Externo.ollama.ruta else { throw ErrorPDF(texto: Estado.ollamaSinInstalar.texto) }
+        let p = Process()
+        p.executableURL = programa
+        p.arguments = ["serve"]
+        // Solo atiende a este equipo, y no hereda la salida de la app.
+        p.environment = ProcessInfo.processInfo.environment.merging(["OLLAMA_HOST": "127.0.0.1:11434"]) { $1 }
+        (p.standardOutput, p.standardError) = (FileHandle.nullDevice, FileHandle.nullDevice)
+        do { try p.run() } catch { throw ErrorPDF("No se pudo abrir Ollama. \(error.localizedDescription)") }
+        for _ in 0..<40 {
+            if await modelosDeOllama() != nil { return }
+            try await Task.sleep(for: .milliseconds(250))
+        }
+        throw ErrorPDF("Ollama no respondió.")
     }
 
     private static let servidor = URL(string: "http://127.0.0.1:11434")!
 
-    private static func ollama() async -> String? {
+    /// Los modelos que Ollama tiene en el equipo, o nil si está cerrado.
+    private static func modelosDeOllama() async -> [String]? {
         struct Lista: Decodable { struct M: Decodable { let name: String }; let models: [M] }
         var pedido = URLRequest(url: servidor.appendingPathComponent("api/tags"))
         pedido.timeoutInterval = 2
         guard let (d, _) = try? await URLSession.shared.data(for: pedido), let l = try? JSONDecoder().decode(Lista.self, from: d) else { return nil }
-        // Los modelos ":cloud" de Ollama corren en sus servidores, así que no se usan.
-        return l.models.map(\.name).first { !$0.contains("cloud") }
+        // Los modelos ":cloud" de Ollama corren en sus servidores, así que no se usan. Los de "embed" no escriben.
+        return l.models.map(\.name).filter { !$0.contains("cloud") && !$0.contains("embed") }
     }
 
-    private static func preguntar(_ texto: String, _ pedido: String, _ modelo: String?) async throws -> String {
-        guard let modelo else {
-            let s = LanguageModelSession(instructions: instrucciones)
-            return try await s.respond(to: "\(pedido)\n\nTexto:\n\(texto)").content
+    /// Lo que se le pide al modelo, en el idioma en que va el resumen.
+    struct Pedidos {
+        let sistema, parte, completo, texto: String
+
+        init(_ i: Idioma) {
+            if i == .es {
+                sistema = "Resumes documentos en español. Usa solo lo que dice el texto, sin agregar datos. Copia las cifras y los nombres tal como aparecen. Escribe frases completas, sin introducción ni despedida."
+                parte = "Resume en español esta parte del documento en un párrafo de máximo 90 palabras, con sus cifras principales."
+                completo = "Resume el documento en español. Primero escribe un párrafo que diga de qué trata y cuál es su conclusión. Después escribe entre tres y siete viñetas con los puntos principales y sus cifras."
+                texto = "Texto:"
+            } else {
+                sistema = "You summarize documents in English. Use only what the text says and add nothing. Copy figures and names exactly as they appear. Write full sentences, with no introduction or closing."
+                parte = "Summarize this part of the document in English, in one paragraph of at most 90 words, with its main figures."
+                completo = "Summarize the document in English. First write a paragraph that says what it is about and what it concludes. Then write three to seven bullet points with the main points and their figures."
+                texto = "Text:"
+            }
         }
+    }
+
+    private static func preguntar(_ texto: String, _ pedido: String, _ p: Pedidos, _ ollama: String?) async throws -> String {
+        let todo = "\(pedido)\n\n\(p.texto)\n\(texto)"
+        guard let ollama else { return try await LanguageModelSession(instructions: p.sistema).respond(to: todo).content }
         struct Pedido: Encodable { let model, system, prompt: String; let stream = false; let options = ["temperature": 0.2, "num_ctx": 8192] }
         struct Respuesta: Decodable { let response: String }
         var r = URLRequest(url: servidor.appendingPathComponent("api/generate"))
         r.httpMethod = "POST"
         r.timeoutInterval = 600
-        r.httpBody = try JSONEncoder().encode(Pedido(model: modelo, system: instrucciones, prompt: "\(pedido)\n\nTexto:\n\(texto)"))
+        r.httpBody = try JSONEncoder().encode(Pedido(model: ollama, system: p.sistema, prompt: todo))
         return try JSONDecoder().decode(Respuesta.self, from: try await URLSession.shared.data(for: r).0).response
     }
 
@@ -187,15 +252,16 @@ public enum Resumir {
         return r
     }
 
-    static func resumir(_ url: URL, en carpeta: URL?, _ progreso: Progreso) async throws -> Resultado {
+    static func resumir(_ url: URL, _ o: Opciones, en carpeta: URL?, _ progreso: Progreso) async throws -> Resultado {
         let doc = try Archivos.abrir(url), texto = doc.string ?? ""
         guard texto.filter(\.isLetter).count > 100 else {
             throw ErrorPDF("\(url.lastPathComponent) casi no tiene texto. Si es un escaneado, usa primero Reconocer texto.")
         }
-        let (nombre, motivo) = await motor()
-        guard let nombre else { throw ErrorPDF(motivo) }
-        var modelo: String?
-        if nombre.hasPrefix("Ollama") { modelo = await ollama() }
+        let elegido: Modelo
+        if let m = o.modelo { elegido = m } else { elegido = await sugerido() }
+        let como = await estado(elegido)
+        guard case .listo(let nombre) = como else { throw ErrorPDF(texto: "\(elegido == .apple ? "Apple Intelligence" : "Ollama"). \(como.texto)") }
+        let modelo = elegido == .ollama ? await modelosDeOllama()?.first : nil, p = Pedidos(o.idiomaResumen)
         // El modelo de Apple recibe unas 4.000 palabras cortas a la vez, así que un documento largo se resume por partes.
         var trozos = partes(texto, de: modelo == nil ? 7000 : 16000), resumen = "", hechos = 0, total = trozos.count + 1
         repeat {
@@ -204,10 +270,10 @@ public enum Resumir {
                 try progreso.paso(hechos, de: total)
                 hechos += 1
                 if trozos.count == 1 { break }
-                notas.append(try await preguntar(t, "Resume esta parte del documento en un párrafo de máximo 90 palabras, con sus cifras principales.", modelo))
+                notas.append(try await preguntar(t, p.parte, p, modelo))
             }
             if trozos.count == 1 {
-                resumen = try await preguntar(trozos[0], "Resume el documento. Primero escribe un párrafo que diga de qué trata y cuál es su conclusión. Después escribe entre tres y siete viñetas con los puntos principales y sus cifras.", modelo)
+                resumen = try await preguntar(trozos[0], p.completo, p, modelo)
             } else {
                 trozos = partes(notas.joined(separator: "\n\n"), de: modelo == nil ? 7000 : 16000)
                 total = hechos + trozos.count
@@ -215,6 +281,6 @@ public enum Resumir {
         } while resumen.isEmpty
         let salida = Archivos.salida(para: url, sufijo: Funcion.resumir.sufijo, extension: "txt", en: carpeta)
         try Archivos.guardar(Data(resumen.utf8), en: salida)
-        return Resultado(archivos: [salida], avisos: ["Lo escribió un modelo en este equipo (\(nombre)). Revisa las cifras contra el PDF."], texto: resumen)
+        return Resultado(archivos: [salida], avisos: [tr("Lo escribió un modelo en este equipo (\(nombre)). Revisa las cifras contra el PDF.")], texto: resumen)
     }
 }

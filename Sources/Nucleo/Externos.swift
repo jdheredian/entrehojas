@@ -15,10 +15,10 @@ public enum Externo: String, CaseIterable, Sendable {
 
     public var paraQue: String {
         switch self {
-        case .ghostscript: "PDF a PDF/A"
-        case .libreOffice: "Word, Excel y PowerPoint a PDF"
-        case .docling: "PDF a Markdown"
-        case .ollama: "Resumir, cuando el modelo de Apple no está disponible"
+        case .ghostscript: tr("PDF a PDF/A")
+        case .libreOffice: tr("Word, Excel y PowerPoint a PDF")
+        case .docling: tr("PDF a Markdown")
+        case .ollama: tr("Resumir, si no usas Apple Intelligence")
         }
     }
 
@@ -136,7 +136,7 @@ enum ConExternos {
             let salida = Archivos.salida(para: url, sufijo: Funcion.pdfAPdfA.sufijo, en: carpeta)
             try Archivos.guardar(try Archivos.leer(sale), en: salida)
             let quitado = registro.split(separator: "\n").filter { $0.contains("not permitted in PDF/A") || $0.contains("reverting to normal") }
-            return Resultado(archivos: [salida], avisos: quitado.isEmpty ? [] : ["Ghostscript quitó elementos que PDF/A no permite. Revisa el resultado antes de borrar el original."])
+            return Resultado(archivos: [salida], avisos: quitado.isEmpty ? [] : [tr("Ghostscript quitó elementos que PDF/A no permite. Revisa el resultado antes de borrar el original.")])
         }
     }
 
@@ -180,7 +180,7 @@ enum ConExternos {
             let salida = Archivos.salida(para: url, sufijo: "", extension: "md", en: carpeta)
             let imagenes = md.deletingPathExtension().lastPathComponent + "_artifacts"
             if FileManager.default.fileExists(atPath: c.appendingPathComponent(imagenes).path) {
-                let destino = Archivos.libre(salida.deletingLastPathComponent(), "\(salida.deletingPathExtension().lastPathComponent) (imágenes)", "")
+                let destino = Archivos.libre(salida.deletingLastPathComponent(), tr("\(salida.deletingPathExtension().lastPathComponent) (imágenes)"), "")
                 try FileManager.default.moveItem(at: c.appendingPathComponent(imagenes), to: destino)
                 // Un paréntesis sin codificar corta el enlace de Markdown.
                 let enlace = destino.lastPathComponent.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(.init(charactersIn: "()"))) ?? destino.lastPathComponent

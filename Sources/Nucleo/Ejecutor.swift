@@ -22,6 +22,20 @@ public struct Flujograma: Codable, Equatable, Identifiable, Sendable {
         self.nombre = nombre
         self.pasos = pasos
     }
+
+    /// Lee los flujos guardados. Si una versión nueva de la app trae opciones que antes no existían, quedan con su valor inicial.
+    public static func leer(_ datos: Data) throws -> [Flujograma] {
+        let iniciales = try JSONSerialization.jsonObject(with: JSONEncoder().encode(Opciones())) as? [String: Any] ?? [:]
+        var flujos = try JSONSerialization.jsonObject(with: datos) as? [[String: Any]] ?? []
+        for i in flujos.indices {
+            flujos[i]["pasos"] = (flujos[i]["pasos"] as? [[String: Any]] ?? []).map { p in
+                var p = p
+                p["opciones"] = iniciales.merging(p["opciones"] as? [String: Any] ?? [:]) { $1 }
+                return p
+            }
+        }
+        return try JSONDecoder().decode([Flujograma].self, from: JSONSerialization.data(withJSONObject: flujos))
+    }
 }
 
 public enum Ejecutor {
@@ -43,8 +57,8 @@ public enum Ejecutor {
                 fallas.append(e.mensaje)
             }
         }
-        guard !r.archivos.isEmpty else { throw ErrorPDF(fallas.joined(separator: "\n")) }
-        r.avisos += fallas.map { "No se procesó: \($0)" }
+        guard !r.archivos.isEmpty else { throw ErrorPDF(texto: fallas.joined(separator: "\n")) }
+        r.avisos += fallas.map { tr("No se procesó: \($0)") }
         return r
     }
 
@@ -68,8 +82,8 @@ public enum Ejecutor {
         case .reparar: return try Reparar.reparar(url, en: c)
         case .ocr: return try Ocr.reconocer(url, o, en: c, p)
         case .traducir: return try await Traducir.traducir(url, o, en: c, p)
-        case .resumir: return try await Resumir.resumir(url, en: c, p)
-        case .pdfAWord, .pdfAExcel, .pdfAPowerPoint: return try await AOffice.convertir(url, f, en: c, p)
+        case .resumir: return try await Resumir.resumir(url, o, en: c, p)
+        case .pdfAWord, .pdfAExcel, .pdfAPowerPoint: return try await AOffice.convertir(url, f, o.idiomaDocumento, en: c, p)
         case .organizar, .editarTexto, .formularios, .comparar, .firmar, .censurar: throw ErrorPDF("\(f.nombre) se hace desde su propia ventana.")
         }
     }

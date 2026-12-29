@@ -68,6 +68,6 @@ enum Html {
         guard bien, let datos = try? Data(contentsOf: temporal), !datos.isEmpty else { throw ErrorPDF("No se pudo convertir \(url.lastPathComponent).") }
         let salida = Archivos.salida(para: url, sufijo: "", en: carpeta)
         try Archivos.guardar(datos, en: salida)
-        return Resultado(archivos: [salida], avisos: remotos > 0 ? ["La página usa \(remotos) elementos de internet que no se cargaron, porque la app no se conecta."] : [])
+        return Resultado(archivos: [salida], avisos: remotos > 0 ? [tr("Elementos de internet que no se cargaron, porque la app no se conecta: \(remotos).")] : [])
     }
 }

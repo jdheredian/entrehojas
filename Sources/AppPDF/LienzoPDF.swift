@@ -1,4 +1,5 @@
 import AppKit
+import Nucleo
 import PDFKit
 import SwiftUI
 
@@ -34,7 +35,7 @@ struct LienzoPDF: NSViewRepresentable {
         v.displayMode = .singlePageContinuous
         v.autoScales = true
         v.backgroundColor = NSColor(Estilo.fondo)
-        v.setAccessibilityLabel("Páginas del PDF")
+        v.setAccessibilityLabel(tr("Páginas del PDF"))
         return v
     }
 

@@ -79,7 +79,7 @@ import Testing
         let cortado = try t.escribir("cortado.pdf", d)
         let r = try Reparar.reparar(cortado, en: nil)
         #expect(textos(r.archivos[0]) == textos(a))
-        #expect(r.avisos[0].contains("Se recuperaron 4 páginas"))
+        #expect(r.avisos[0].contains("Páginas recuperadas: 4"))
         // Con bytes de más al comienzo, ninguna posición coincide.
         let corrido = try t.escribir("corrido.pdf", Data(repeating: 32, count: 37) + (try DocPDF(Data(contentsOf: a)).escribir(compacto: false)))
         #expect(textos(try Reparar.reparar(corrido, en: nil).archivos[0]) == textos(a))

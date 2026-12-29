@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Los colores y la letra de la app, tomados del planeador: petróleo sobre gris neutro, y Fira Sans.
+/// Los colores y la letra de la app, tomados del planeador: petróleo sobre gris neutro, y la letra del sistema.
 enum Estilo {
     private static func color(_ claro: UInt32, _ oscuro: UInt32) -> Color {
         func c(_ v: UInt32) -> NSColor {
@@ -24,9 +24,7 @@ enum Estilo {
 }
 
 extension Font {
-    static func fira(_ tamano: Double, _ peso: Font.Weight = .regular) -> Font {
-        .custom(peso == .semibold ? "FiraSans-SemiBold" : peso == .medium ? "FiraSans-Medium" : "FiraSans-Regular", size: tamano)
-    }
+    static func letra(_ tamano: Double, _ peso: Font.Weight = .regular) -> Font { .system(size: tamano, weight: peso) }
 }
 
 /// El botón de la acción principal de cada pantalla. Solo hay uno a la vez.
@@ -34,7 +32,7 @@ struct BotonPrincipal: ButtonStyle {
     @Environment(\.isEnabled) private var activo
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.fira(13, .medium))
+            .font(.letra(13, .medium))
             .foregroundStyle(activo ? Estilo.sobreAcento : Estilo.suave)
             .padding(.horizontal, 16)
             .frame(minHeight: 30)
@@ -46,7 +44,7 @@ struct BotonSimple: ButtonStyle {
     @Environment(\.isEnabled) private var activo
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.fira(12.5))
+            .font(.letra(12.5))
             .lineLimit(1)
             .fixedSize()
             .foregroundStyle(activo ? Estilo.tinta : Estilo.suave.opacity(0.6))
@@ -65,9 +63,9 @@ struct Campo<Contenido: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(nombre).font(.fira(12, .medium)).foregroundStyle(Estilo.tinta)
+            Text(nombre).font(.letra(12, .medium)).foregroundStyle(Estilo.tinta)
             contenido
-            if let ayuda { Text(ayuda).font(.fira(11.5)).foregroundStyle(Estilo.suave).fixedSize(horizontal: false, vertical: true) }
+            if let ayuda { Text(ayuda).font(.letra(11.5)).foregroundStyle(Estilo.suave).fixedSize(horizontal: false, vertical: true) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

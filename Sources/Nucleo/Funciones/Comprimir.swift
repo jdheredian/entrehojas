@@ -49,11 +49,11 @@ enum Comprimir {
         let salida = Archivos.salida(para: url, sufijo: Funcion.comprimir.sufijo, en: carpeta)
         guard nuevo.count < original.count else {
             try Archivos.guardar(original, en: salida)
-            return Resultado(archivos: [salida], avisos: ["\(url.lastPathComponent) ya estaba comprimido. El archivo de salida es una copia igual."])
+            return Resultado(archivos: [salida], avisos: [tr("\(url.lastPathComponent) ya estaba comprimido. El archivo de salida es una copia igual.")])
         }
         try Archivos.guardar(nuevo, en: salida)
         let menos = Int((100 * (1 - Double(nuevo.count) / Double(original.count))).rounded())
-        return Resultado(archivos: [salida], avisos: ["\(url.lastPathComponent) pasó de \(peso(original.count)) a \(peso(nuevo.count)), \(menos) % menos."])
+        return Resultado(archivos: [salida], avisos: [tr("\(url.lastPathComponent) pasó de \(peso(original.count)) a \(peso(nuevo.count)), \(menos) % menos.")])
     }
 
     static func peso(_ n: Int) -> String {
@@ -150,11 +150,11 @@ enum Reparar {
         try Archivos.guardar(nuevo, en: salida)
         var avisos: [String] = []
         if doc.reconstruido || antes != paginas.count {
-            avisos.append("La estructura estaba dañada y se armó de nuevo. Se recuperaron \(paginas.count) páginas\(antes < paginas.count ? ", antes se podían abrir \(antes)" : "").")
+            avisos.append(antes < paginas.count ? tr("La estructura estaba dañada y se armó de nuevo. Páginas recuperadas: \(paginas.count). Antes se podían abrir: \(antes).") : tr("La estructura estaba dañada y se armó de nuevo. Páginas recuperadas: \(paginas.count)."))
         } else {
-            avisos.append("No se encontraron daños en la estructura. Se guardó una copia limpia.")
+            avisos.append(tr("No se encontraron daños en la estructura. Se guardó una copia limpia."))
         }
-        if !vacias.isEmpty { avisos.append("No se pudo leer el contenido de estas páginas: \(vacias.map(String.init).joined(separator: ", ")).") }
+        if !vacias.isEmpty { avisos.append(tr("No se pudo leer el contenido de estas páginas: \(vacias.map(String.init).joined(separator: ", ")).")) }
         return Resultado(archivos: [salida], avisos: avisos)
     }
 }

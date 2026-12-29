@@ -37,7 +37,7 @@ final class Trabajo {
             do {
                 r = .bien(try await Task.detached { try await accion(progreso) }.valorCancelable())
             } catch is CancellationError {
-                r = .mal("Se canceló. No se guardó ningún archivo más.")
+                r = .mal(tr("Se canceló. No se guardó ningún archivo más."))
             } catch {
                 r = .mal(error.localizedDescription)
             }
@@ -83,7 +83,7 @@ final class Modelo {
     init() {
         destino = UserDefaults.standard.string(forKey: "destino").map { URL(fileURLWithPath: $0) }
             .flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
-        flujos = (try? Data(contentsOf: Self.rutaFlujos)).flatMap { try? JSONDecoder().decode([Flujograma].self, from: $0) } ?? []
+        flujos = (try? Data(contentsOf: Self.rutaFlujos)).flatMap { try? Flujograma.leer($0) } ?? []
     }
 
     private func guardarFlujos() {
@@ -92,7 +92,7 @@ final class Modelo {
             try JSONEncoder().encode(flujos).write(to: Self.rutaFlujos, options: .atomic)
             avisoFlujos = nil
         } catch {
-            avisoFlujos = "Los flujos no se pudieron guardar. \(error.localizedDescription)"
+            avisoFlujos = tr("Los flujos no se pudieron guardar. \(error.localizedDescription)")
         }
     }
 
@@ -128,7 +128,7 @@ final class Modelo {
                     // El archivo que entrega el sistema se borra al salir de aquí, así que se copia de una vez.
                     c.resume(returning: Result {
                         guard let u else { throw e ?? ErrorPDF("No llegó ningún archivo.") }
-                        let salida = Archivos.salida(para: carpeta.appendingPathComponent("Escaneado"), sufijo: "", extension: tipo == .pdf ? "pdf" : u.pathExtension, en: carpeta)
+                        let salida = Archivos.salida(para: carpeta.appendingPathComponent(tr("Escaneado")), sufijo: "", extension: tipo == .pdf ? "pdf" : u.pathExtension, en: carpeta)
                         try FileManager.default.copyItem(at: u, to: salida)
                         return salida
                     })
@@ -136,7 +136,7 @@ final class Modelo {
             }
             switch r {
             case .success(let u): nuevos.append(u)
-            case .failure(let e): return trabajo.fin = .mal("No se pudo recibir lo escaneado. \(e.localizedDescription)")
+            case .failure(let e): return trabajo.fin = .mal(tr("No se pudo recibir lo escaneado. \(e.localizedDescription)"))
             }
         }
         guard !nuevos.isEmpty else { return }
@@ -152,7 +152,7 @@ final class Modelo {
         p.allowsMultipleSelection = varios
         p.canChooseDirectories = varios
         p.allowedContentTypes = entradas.compactMap { UTType(filenameExtension: $0) }
-        p.prompt = "Agregar"
+        p.prompt = tr("Agregar")
         if p.runModal() == .OK { agregar(p.urls) }
     }
 

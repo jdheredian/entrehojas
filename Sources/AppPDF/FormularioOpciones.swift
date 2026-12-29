@@ -9,7 +9,7 @@ struct FormularioOpciones: View {
     var enFlujo = false
 
     static func tiene(_ f: Funcion) -> Bool {
-        ![.unir, .reparar, .pdfAWord, .pdfAExcel, .pdfAPowerPoint, .pdfAMarkdown, .officeAPdf].contains(f)
+        ![.unir, .reparar, .pdfAMarkdown, .officeAPdf].contains(f)
     }
 
     var body: some View {
@@ -26,9 +26,11 @@ struct FormularioOpciones: View {
             case .pdfAImagenes: imagenes
             case .pdfAPdfA: pdfA
             case .proteger: proteger
-            case .desbloquear: if !enFlujo { clave("Contraseña del PDF", nil) }
+            case .desbloquear: if !enFlujo { clave(tr("Contraseña del PDF"), nil) }
             case .traducir: SelectorIdiomas(o: $o)
-            case .resumir: MotorResumen()
+            case .resumir: ModeloResumen(o: $o)
+            case .pdfAWord, .pdfAPowerPoint: idioma(tr("Se usa para leer las páginas escaneadas."))
+            case .pdfAExcel: idioma(o.idiomaDocumento == .es ? tr("1.322 se lee como mil trescientos veintidós. Si otras cifras del documento muestran otro formato, se usa el del documento.") : tr("1.322 se lee como uno y 322 milésimas. Si otras cifras del documento muestran otro formato, se usa el del documento."))
             default: EmptyView()
             }
         }
@@ -49,7 +51,7 @@ struct FormularioOpciones: View {
     }
 
     @ViewBuilder private var dividir: some View {
-        Campo(nombre: "Cómo se divide") {
+        Campo(nombre: tr("Cómo se divide")) {
             Picker("", selection: $o.division) {
                 Text("Cada tantas páginas").tag(Opciones.Division.cadaTantas)
                 Text("Por rangos").tag(Opciones.Division.rangos)
@@ -57,21 +59,21 @@ struct FormularioOpciones: View {
             .pickerStyle(.radioGroup).labelsHidden()
         }
         if o.division == .cadaTantas {
-            Campo(nombre: "Páginas por archivo") { entero($o.cadaTantas, o.cadaTantas == 1 ? "página" : "páginas", 1...9999) }
+            Campo(nombre: tr("Páginas por archivo")) { entero($o.cadaTantas, o.cadaTantas == 1 ? tr("página") : tr("páginas"), 1...9999) }
         } else {
-            Campo(nombre: "Rangos", ayuda: "Cada rango queda en un archivo. Por ejemplo, 1-3, 5, 8-10.") { TextField("1-3, 5, 8-10", text: $o.rangos) }
+            Campo(nombre: tr("Rangos"), ayuda: tr("Cada rango queda en un archivo. Por ejemplo, 1-3, 5, 8-10.")) { TextField("1-3, 5, 8-10", text: $o.rangos) }
         }
     }
 
     @ViewBuilder private var recortar: some View {
-        ForEach([("Arriba", $o.margenArriba), ("Abajo", $o.margenAbajo), ("Izquierda", $o.margenIzquierda), ("Derecha", $o.margenDerecha)], id: \.0) { nombre, valor in
+        ForEach([(tr("Arriba"), $o.margenArriba), (tr("Abajo"), $o.margenAbajo), (tr("Izquierda"), $o.margenIzquierda), (tr("Derecha"), $o.margenDerecha)], id: \.0) { nombre, valor in
             Campo(nombre: nombre) { numero(valor, "mm", 0...300) }
         }
-        Text("Lo recortado deja de verse, pero sigue en el archivo. Para borrar información usa Censurar.").font(.fira(11.5)).foregroundStyle(Estilo.suave)
+        Text("Lo recortado deja de verse, pero sigue en el archivo. Para borrar información usa Censurar.").font(.letra(11.5)).foregroundStyle(Estilo.suave)
     }
 
     @ViewBuilder private var numerar: some View {
-        Campo(nombre: "Qué dice") {
+        Campo(nombre: tr("Qué dice")) {
             Picker("", selection: $o.formatoNumero) {
                 Text("1").tag(Opciones.FormatoNumero.solo)
                 Text("1 de 10").tag(Opciones.FormatoNumero.deTotal)
@@ -79,7 +81,7 @@ struct FormularioOpciones: View {
                 Text("Página 1 de 10").tag(Opciones.FormatoNumero.paginaDeTotal)
             }.labelsHidden()
         }
-        Campo(nombre: "Dónde") {
+        Campo(nombre: tr("Dónde")) {
             Picker("", selection: $o.lugar) {
                 Text("Arriba a la izquierda").tag(Opciones.Lugar.arribaIzquierda)
                 Text("Arriba en el centro").tag(Opciones.Lugar.arribaCentro)
@@ -89,13 +91,13 @@ struct FormularioOpciones: View {
                 Text("Abajo a la derecha").tag(Opciones.Lugar.abajoDerecha)
             }.labelsHidden()
         }
-        Campo(nombre: "Empieza en la página") { entero($o.desdePagina, "", 1...9999) }
-        Campo(nombre: "Con el número") { entero($o.primerNumero, "", 0...99999) }
-        Campo(nombre: "Tamaño de la letra") { numero($o.tamanoNumero, "puntos", 5...40) }
+        Campo(nombre: tr("Empieza en la página")) { entero($o.desdePagina, "", 1...9999) }
+        Campo(nombre: tr("Con el número")) { entero($o.primerNumero, "", 0...99999) }
+        Campo(nombre: tr("Tamaño de la letra")) { numero($o.tamanoNumero, tr("puntos"), 5...40) }
     }
 
     @ViewBuilder private var marca: some View {
-        Campo(nombre: "Marca") {
+        Campo(nombre: tr("Marca")) {
             Picker("", selection: Binding { o.imagenMarca != nil } set: { if $0 { escogerImagen() } else { o.imagenMarca = nil } }) {
                 Text("Texto").tag(false)
                 Text("Imagen").tag(true)
@@ -110,9 +112,9 @@ struct FormularioOpciones: View {
         } else {
             TextField("Texto de la marca", text: $o.textoMarca)
         }
-        Campo(nombre: "Tamaño") { numero($o.tamanoMarca, "puntos", 8...600, paso: 4) }
-        Campo(nombre: "Giro") { numero($o.giroMarca, "grados", -180...180, paso: 5) }
-        Campo(nombre: "Opacidad, \(Int(o.opacidad * 100)) %") { Slider(value: $o.opacidad, in: 0.05...1) }
+        Campo(nombre: tr("Tamaño")) { numero($o.tamanoMarca, tr("puntos"), 8...600, paso: 4) }
+        Campo(nombre: tr("Giro")) { numero($o.giroMarca, tr("grados"), -180...180, paso: 5) }
+        Campo(nombre: tr("Opacidad, \(Int(o.opacidad * 100)) %")) { Slider(value: $o.opacidad, in: 0.05...1) }
         Toggle("Repetir en toda la página", isOn: $o.mosaico)
         Toggle("Detrás del contenido", isOn: $o.marcaDebajo)
     }
@@ -124,7 +126,7 @@ struct FormularioOpciones: View {
     }
 
     private var comprimir: some View {
-        Campo(nombre: "Cuánto se reduce") {
+        Campo(nombre: tr("Cuánto se reduce")) {
             Picker("", selection: $o.compresion) {
                 Text("Poco, 220 puntos por pulgada").tag(Opciones.Compresion.baja)
                 Text("Medio, 150 puntos por pulgada").tag(Opciones.Compresion.media)
@@ -134,8 +136,13 @@ struct FormularioOpciones: View {
         }
     }
 
-    private var ocr: some View {
-        Campo(nombre: "Páginas", ayuda: "Lee español e inglés.") {
+    private func idioma(_ ayuda: String) -> some View {
+        Campo(nombre: tr("Idioma del documento"), ayuda: ayuda) { SelectorIdioma(idioma: $o.idiomaDocumento) }
+    }
+
+    @ViewBuilder private var ocr: some View {
+        idioma(tr("Lee los dos idiomas, pero prueba primero este."))
+        Campo(nombre: tr("Páginas")) {
             Picker("", selection: $o.ocrEnTodas) {
                 Text("Solo las que no tienen texto").tag(false)
                 Text("Todas").tag(true)
@@ -145,7 +152,7 @@ struct FormularioOpciones: View {
     }
 
     @ViewBuilder private func hojas(conImagen: Bool) -> some View {
-        Campo(nombre: "Tamaño de la hoja") {
+        Campo(nombre: tr("Tamaño de la hoja")) {
             Picker("", selection: Binding { !conImagen && o.hoja == .comoImagen ? .carta : o.hoja } set: { o.hoja = $0 }) {
                 if conImagen { Text("Igual a la imagen").tag(Opciones.TamanoHoja.comoImagen) }
                 Text("Carta").tag(Opciones.TamanoHoja.carta)
@@ -153,11 +160,11 @@ struct FormularioOpciones: View {
             }
             .pickerStyle(.radioGroup).labelsHidden()
         }
-        if conImagen { Campo(nombre: "Margen") { numero($o.margenHoja, "puntos", 0...150, paso: 6) } }
+        if conImagen { Campo(nombre: tr("Margen")) { numero($o.margenHoja, tr("puntos"), 0...150, paso: 6) } }
     }
 
     @ViewBuilder private var imagenes: some View {
-        Campo(nombre: "Qué se guarda") {
+        Campo(nombre: tr("Qué se guarda")) {
             Picker("", selection: $o.soloImagenesDentro) {
                 Text("Cada página como imagen").tag(false)
                 Text("Las imágenes que trae el PDF").tag(true)
@@ -165,14 +172,14 @@ struct FormularioOpciones: View {
             .pickerStyle(.radioGroup).labelsHidden()
         }
         if !o.soloImagenesDentro {
-            Campo(nombre: "Formato") {
+            Campo(nombre: tr("Formato")) {
                 Picker("", selection: $o.formatoImagen) {
                     Text("JPG").tag(Opciones.FormatoImagen.jpg)
                     Text("PNG").tag(Opciones.FormatoImagen.png)
                 }
                 .pickerStyle(.radioGroup).horizontalRadioGroupLayout().labelsHidden()
             }
-            Campo(nombre: "Resolución") {
+            Campo(nombre: tr("Resolución")) {
                 Picker("", selection: $o.puntosPorPulgada) {
                     ForEach([72, 150, 300, 600], id: \.self) { Text("\($0) puntos por pulgada").tag($0) }
                 }.labelsHidden()
@@ -181,7 +188,7 @@ struct FormularioOpciones: View {
     }
 
     private var pdfA: some View {
-        Campo(nombre: "Versión", ayuda: "PDF/A-2b sirve en la mayoría de los casos. PDF/A-1b no permite transparencias.") {
+        Campo(nombre: tr("Versión"), ayuda: tr("PDF/A-2b sirve en la mayoría de los casos. PDF/A-1b no permite transparencias.")) {
             Picker("", selection: $o.versionPdfA) {
                 Text("PDF/A-1b").tag(1)
                 Text("PDF/A-2b").tag(2)
@@ -191,7 +198,7 @@ struct FormularioOpciones: View {
     }
 
     @ViewBuilder private var proteger: some View {
-        if !enFlujo { clave("Contraseña", "Hasta 32 letras sin tilde ni eñe, números y signos. Si la olvidas, el PDF no se puede abrir.") }
+        if !enFlujo { clave(tr("Contraseña"), tr("Hasta 32 letras sin tilde ni eñe, números y signos. Si la olvidas, el PDF no se puede abrir.")) }
         Toggle("Permitir imprimir", isOn: $o.permitirImprimir)
         Toggle("Permitir copiar el texto", isOn: $o.permitirCopiar)
     }
@@ -204,14 +211,15 @@ struct FormularioOpciones: View {
 struct SelectorIdiomas: View {
     @Binding var o: Opciones
     @State private var estado = ""
+    @State private var faltan = false
     @State private var bajar: TranslationSession.Configuration?
 
-    static let idiomas = [("es", "Español"), ("en", "Inglés"), ("pt", "Portugués"), ("fr", "Francés"), ("it", "Italiano"), ("de", "Alemán")]
+    static let idiomas = [("es", tr("Español")), ("en", tr("Inglés")), ("pt", tr("Portugués")), ("fr", tr("Francés")), ("it", tr("Italiano")), ("de", tr("Alemán"))]
 
     var body: some View {
-        Campo(nombre: "Del") { selector($o.idiomaDesde) }
-        Campo(nombre: "Al", ayuda: estado) { selector($o.idiomaHasta) }
-        if estado.contains("bajar") {
+        Campo(nombre: tr("Del")) { selector($o.idiomaDesde) }
+        Campo(nombre: tr("Al"), ayuda: estado) { selector($o.idiomaHasta) }
+        if faltan {
             Button("Bajar estos idiomas…") { bajar = .init(source: .init(identifier: o.idiomaDesde), target: .init(identifier: o.idiomaHasta)) }
                 .buttonStyle(BotonSimple())
         }
@@ -225,10 +233,12 @@ struct SelectorIdiomas: View {
     }
 
     private func revisar() async {
-        estado = switch await Traducir.estado(de: o.idiomaDesde, a: o.idiomaHasta) {
-        case .installed: "Los dos idiomas ya están en el equipo."
-        case .supported: "macOS tiene que bajar estos idiomas una vez. Los baja de Apple y no envía ningún archivo."
-        default: "macOS no traduce entre estos dos idiomas."
+        let e = await Traducir.estado(de: o.idiomaDesde, a: o.idiomaHasta)
+        faltan = e == .supported
+        estado = switch e {
+        case .installed: tr("Los dos idiomas ya están en el equipo.")
+        case .supported: tr("macOS tiene que bajar estos idiomas una vez. Los baja de Apple y no envía ningún archivo.")
+        default: tr("macOS no traduce entre estos dos idiomas.")
         }
     }
 
@@ -237,14 +247,60 @@ struct SelectorIdiomas: View {
     }
 }
 
-struct MotorResumen: View {
-    @State private var texto = ""
+struct SelectorIdioma: View {
+    @Binding var idioma: Idioma
 
     var body: some View {
-        Campo(nombre: "Modelo") { Text(texto).foregroundStyle(Estilo.suave).fixedSize(horizontal: false, vertical: true) }
-            .task {
-                let m = await Resumir.motor()
-                texto = m.nombre ?? m.motivo
+        Picker("", selection: $idioma) { ForEach(Idioma.allCases, id: \.self) { Text($0.nombre).tag($0) } }
+            .pickerStyle(.segmented).labelsHidden()
+    }
+}
+
+/// Con qué modelo se resume. Si el escogido no está activo, dice qué falta y trae el botón para activarlo.
+struct ModeloResumen: View {
+    @Binding var o: Opciones
+    @State private var sugerido = Resumir.Modelo.apple
+    @State private var estado: Resumir.Estado?
+    @State private var abriendo = false
+    @State private var falla: String?
+
+    private var elegido: Resumir.Modelo { o.modelo ?? sugerido }
+
+    var body: some View {
+        Campo(nombre: tr("Modelo"), ayuda: falla ?? estado?.texto) {
+            Picker("", selection: Binding { elegido } set: { o.modelo = $0 }) {
+                Text("Apple Intelligence").tag(Resumir.Modelo.apple)
+                Text("Ollama").tag(Resumir.Modelo.ollama)
             }
+            .pickerStyle(.radioGroup).labelsHidden()
+        }
+        switch estado {
+        case .appleApagado:
+            Button("Activar en Ajustes del Sistema…") {
+                NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Siri-Settings.extension")!)
+            }
+            .buttonStyle(BotonSimple())
+        case .ollamaCerrado:
+            Button(abriendo ? "Abriendo Ollama" : "Abrir Ollama") { abrir() }.buttonStyle(BotonSimple()).disabled(abriendo)
+        default: EmptyView()
+        }
+        Campo(nombre: tr("Escribir el resumen en")) { SelectorIdioma(idioma: $o.idiomaResumen) }
+            .task(id: elegido) { await revisar() }
+            // Al volver de Ajustes del Sistema o de la Terminal puede haber cambiado.
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in Task { await revisar() } }
+    }
+
+    private func revisar() async {
+        sugerido = await Resumir.sugerido()
+        estado = await Resumir.estado(elegido)
+    }
+
+    private func abrir() {
+        (abriendo, falla) = (true, nil)
+        Task {
+            do { try await Resumir.abrirOllama() } catch { falla = error.localizedDescription }
+            abriendo = false
+            await revisar()
+        }
     }
 }

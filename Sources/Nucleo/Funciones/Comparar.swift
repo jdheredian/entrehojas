@@ -175,7 +175,7 @@ public enum Comparar {
             for (k, doc) in [da, db].enumerated() {
                 let x0 = 20 + 490 * Double(k)
                 ctx.textPosition = CGPoint(x: x0, y: 642)
-                CTLineDraw(Marcas.linea("\([a, b][k].lastPathComponent), página \(i + 1)", f, CGColor(gray: 0, alpha: 1)), ctx)
+                CTLineDraw(Marcas.linea(tr("\([a, b][k].lastPathComponent), página \(i + 1)"), f, CGColor(gray: 0, alpha: 1)), ctx)
                 guard let p = doc.page(at: i) else { continue }
                 let r = p.bounds(for: .cropBox), t = p.rotation % 180 == 0 ? r.size : CGSize(width: r.height, height: r.width)
                 let e = min(470 / t.width, 615 / t.height)

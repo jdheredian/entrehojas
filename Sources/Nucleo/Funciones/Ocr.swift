@@ -22,11 +22,11 @@ public enum Ocr {
         return Double(blancos) / 40000
     }
 
-    static func leer(_ img: CGImage) throws -> [Renglon] {
+    static func leer(_ img: CGImage, _ idioma: Idioma) throws -> [Renglon] {
         let pedido = VNRecognizeTextRequest()
         pedido.recognitionLevel = .accurate
         pedido.usesLanguageCorrection = true
-        pedido.recognitionLanguages = ["es-ES", "en-US"]
+        pedido.recognitionLanguages = idioma.paraLeer
         try VNImageRequestHandler(cgImage: img).perform([pedido])
         return (pedido.results ?? []).compactMap { r in
             r.topCandidates(1).first.map { Renglon(texto: $0.string, caja: r.boundingBox, confianza: Double($0.confidence)) }
@@ -44,7 +44,7 @@ public enum Ocr {
             guard o.ocrEnTodas || letras < 10 else { continue }
             try autoreleasepool {
                 guard let img = Imagenes.pagina(pagina, ppp: 300) ?? Imagenes.pagina(pagina, ppp: 100) else { throw ErrorPDF("No se pudo dibujar la página \(i + 1).") }
-                let r = try leer(img)
+                let r = try leer(img, o.idiomaDocumento)
                 if r.isEmpty { sinTexto.append(i + 1) }
                 elegidas.append(paginas[i])
                 renglones.append(r)
@@ -69,7 +69,7 @@ public enum Ocr {
         }
         let salida = Archivos.salida(para: url, sufijo: Funcion.ocr.sufijo, en: carpeta)
         try Archivos.guardar(doc.escribir(), en: salida)
-        let avisos = sinTexto.isEmpty ? [] : ["No se encontró texto en \(sinTexto.count == 1 ? "la página" : "las páginas") \(sinTexto.map(String.init).joined(separator: ", "))."]
+        let avisos = sinTexto.isEmpty ? [] : [tr("No se encontró texto en estas páginas: \(sinTexto.map(String.init).joined(separator: ", ")).")]
         return Resultado(archivos: [salida], avisos: avisos)
     }
 }

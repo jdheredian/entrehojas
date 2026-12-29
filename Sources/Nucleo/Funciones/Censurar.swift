@@ -54,9 +54,9 @@ public enum Censurar {
         }
         let salida = Archivos.salida(para: url, sufijo: Funcion.censurar.sufijo, en: carpeta)
         try Archivos.guardar(datos, en: salida)
-        var avisos = ["Lo censurado se borró del archivo. También se quitaron los metadatos, los adjuntos y las etiquetas de accesibilidad, que podían repetirlo."]
+        var avisos = [tr("Lo censurado se borró del archivo. También se quitaron los metadatos, los adjuntos y las etiquetas de accesibilidad, que podían repetirlo.")]
         if !dudosas.isEmpty {
-            avisos.append("La página \(dudosas.sorted().map { String($0 + 1) }.joined(separator: ", ")) quedó como imagen, porque su texto no se podía borrar por partes.")
+            avisos.append(tr("Páginas que quedaron como imagen, porque su texto no se podía borrar por partes: \(dudosas.sorted().map { String($0 + 1) }.joined(separator: ", "))."))
         }
         return Resultado(archivos: [salida], avisos: avisos)
     }

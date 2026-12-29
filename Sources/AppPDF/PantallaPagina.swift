@@ -130,7 +130,7 @@ struct PantallaPagina: View {
         case .censurar: censurar
         case .recortar:
             Toggle("Recortar solo la página marcada", isOn: $soloEstaPagina)
-            Text("Lo recortado deja de verse, pero sigue en el archivo. Para borrar información usa Censurar.").font(.fira(12)).foregroundStyle(Estilo.suave)
+            Text("Lo recortado deja de verse, pero sigue en el archivo. Para borrar información usa Censurar.").font(.letra(12)).foregroundStyle(Estilo.suave)
         case .editarTexto: editar
         case .firmar:
             PanelFirma(r: $rubrica)
@@ -141,7 +141,7 @@ struct PantallaPagina: View {
     }
 
     @ViewBuilder private var censurar: some View {
-        Campo(nombre: "Marcar un texto en todo el documento", ayuda: notaBusqueda) {
+        Campo(nombre: tr("Marcar un texto en todo el documento"), ayuda: notaBusqueda) {
             HStack {
                 TextField("Nombre, número o frase", text: $buscado).onSubmit(buscar)
                 Button("Marcar", action: buscar).buttonStyle(BotonSimple()).disabled(buscado.isEmpty)
@@ -149,22 +149,22 @@ struct PantallaPagina: View {
         }
         Text("También puedes arrastrar sobre la página para marcar una zona.").foregroundStyle(Estilo.suave)
         HStack {
-            Text(zonas.isEmpty ? "Sin zonas marcadas" : "\(zonas.count) \(zonas.count == 1 ? "zona marcada" : "zonas marcadas")").monospacedDigit()
+            Text(zonas.isEmpty ? "Sin zonas marcadas" : zonas.count == 1 ? "1 zona marcada" : "\(zonas.count) zonas marcadas").monospacedDigit()
             Spacer()
             Button("Quitar la última") { zonas.removeLast() }.buttonStyle(BotonSimple()).disabled(zonas.isEmpty).keyboardShortcut("z")
         }
-        Text("La copia pierde también los metadatos, los adjuntos y las etiquetas de accesibilidad, porque pueden repetir lo censurado.").font(.fira(12)).foregroundStyle(Estilo.suave)
+        Text("La copia pierde también los metadatos, los adjuntos y las etiquetas de accesibilidad, porque pueden repetir lo censurado.").font(.letra(12)).foregroundStyle(Estilo.suave)
     }
 
     @ViewBuilder private var editar: some View {
         Toggle("Agregar un texto nuevo", isOn: $agregando).onChange(of: agregando) { elegido = nil }
         if agregando {
-            Campo(nombre: "Texto") { TextField("Escribe y después haz clic en la página", text: $escrito, axis: .vertical).lineLimit(3...6) }
-            Campo(nombre: "Tamaño") {
+            Campo(nombre: tr("Texto")) { TextField("Escribe y después haz clic en la página", text: $escrito, axis: .vertical).lineLimit(3...6) }
+            Campo(nombre: tr("Tamaño")) {
                 HStack { TextField("", value: $tamanoNuevo, format: .number).frame(width: 60); Text("puntos").foregroundStyle(Estilo.suave) }
             }
         } else if elegido != nil {
-            Campo(nombre: "Texto del renglón") { TextField("", text: $escrito, axis: .vertical).lineLimit(2...6).focused($escribiendo).onSubmit(cambiar) }
+            Campo(nombre: tr("Texto del renglón")) { TextField("", text: $escrito, axis: .vertical).lineLimit(2...6).focused($escribiendo).onSubmit(cambiar) }
             HStack {
                 Button("Cambiar", action: cambiar).buttonStyle(BotonSimple())
                 Button("Borrar renglón") {
@@ -175,7 +175,7 @@ struct PantallaPagina: View {
             }
         }
         HStack {
-            Text(cambios.isEmpty && agregados.isEmpty ? "Sin cambios" : "\(cambios.count + agregados.count) \(cambios.count + agregados.count == 1 ? "cambio" : "cambios")").monospacedDigit()
+            Text(cambios.isEmpty && agregados.isEmpty ? "Sin cambios" : cambios.count + agregados.count == 1 ? "1 cambio" : "\(cambios.count + agregados.count) cambios").monospacedDigit()
             Spacer()
             Button("Deshacer el último") {
                 if agregados.isEmpty { cambios.removeLast() } else { agregados.removeLast() }
@@ -183,11 +183,11 @@ struct PantallaPagina: View {
             }
             .buttonStyle(BotonSimple()).disabled(cambios.isEmpty && agregados.isEmpty)
         }
-        Text(nota).font(.fira(12)).foregroundStyle(Estilo.suave)
+        Text(nota).font(.letra(12)).foregroundStyle(Estilo.suave)
     }
 
     @ViewBuilder private var formulario: some View {
-        Campo(nombre: "Herramienta", ayuda: herramienta == .llenar ? "Haz clic en un campo para escribir." : "Arrastra en la página el espacio del campo.") {
+        Campo(nombre: tr("Herramienta"), ayuda: herramienta == .llenar ? tr("Haz clic en un campo para escribir.") : tr("Arrastra en la página el espacio del campo.")) {
             Picker("", selection: $herramienta) {
                 Text("Llenar").tag(Herramienta.llenar)
                 Text("Agregar campo de texto").tag(Herramienta.campo(.texto))
@@ -196,7 +196,7 @@ struct PantallaPagina: View {
             .pickerStyle(.radioGroup).labelsHidden()
         }
         Toggle("Dejar los campos fijos al guardar", isOn: $aplanar)
-        Text("Fijos quiere decir que lo escrito pasa a ser parte de la página y ya no se puede cambiar.").font(.fira(12)).foregroundStyle(Estilo.suave)
+        Text("Fijos quiere decir que lo escrito pasa a ser parte de la página y ya no se puede cambiar.").font(.letra(12)).foregroundStyle(Estilo.suave)
     }
 
     // MARK: Acciones
@@ -215,13 +215,13 @@ struct PantallaPagina: View {
         let r = Censurar.buscar(buscado, en: doc)
         let nuevas = r.sorted { $0.key < $1.key }.flatMap { i, rects in rects.map { Marca(pagina: i, rect: $0, clase: .censura) } }.filter { !zonas.contains($0) }
         zonas += nuevas
-        notaBusqueda = nuevas.isEmpty ? (r.isEmpty ? "No aparece en el texto. Si es un escaneado, márcalo a mano." : "Ya estaba marcado.") : "Se marcó \(nuevas.count) \(nuevas.count == 1 ? "vez" : "veces"), en \(r.count) \(r.count == 1 ? "página" : "páginas")."
+        notaBusqueda = nuevas.isEmpty ? (r.isEmpty ? tr("No aparece en el texto. Si es un escaneado, márcalo a mano.") : tr("Ya estaba marcado.")) : tr("Zonas nuevas: \(nuevas.count). Páginas donde aparece: \(r.count).")
     }
 
     private func tocar(_ pagina: Int, _ p: CGPoint) {
         guard let url else { return }
         if agregando {
-            guard !escrito.isEmpty else { return nota = "Escribe primero el texto que quieres agregar." }
+            guard !escrito.isEmpty else { return nota = tr("Escribe primero el texto que quieres agregar.") }
             agregados.append(.init(pagina: pagina, punto: p, texto: escrito, tamano: tamanoNuevo))
             return actualizar()
         }
@@ -231,7 +231,7 @@ struct PantallaPagina: View {
             let cerca = renglones[pagina]!.filter { $0.caja.insetBy(dx: -4, dy: -3).contains(p) }.min { abs($0.caja.midY - p.y) < abs($1.caja.midY - p.y) }
             guard let r = cerca else {
                 elegido = nil
-                return nota = renglones[pagina]!.isEmpty ? "Esta página no tiene texto que se pueda editar. Puede ser un escaneado." : ""
+                return nota = renglones[pagina]!.isEmpty ? tr("Esta página no tiene texto que se pueda editar. Puede ser un escaneado.") : ""
             }
             elegido = (pagina, r)
             escrito = cambios.first { $0.pagina == pagina && $0.renglon.id == r.id }?.nuevo ?? r.texto
@@ -318,7 +318,7 @@ struct PanelFirma: View {
     @State private var enTrazo = false
 
     var body: some View {
-        Campo(nombre: "Firma") {
+        Campo(nombre: tr("Firma")) {
             Picker("", selection: $r.clase) {
                 Text("Dibujar").tag(RubricaElegida.Clase.dibujar)
                 Text("Escribir").tag(RubricaElegida.Clase.escribir)
@@ -346,13 +346,13 @@ struct PanelFirma: View {
             .accessibilityLabel("Espacio para dibujar la firma")
             Button("Borrar el dibujo") { r.trazos = [] }.buttonStyle(BotonSimple()).disabled(r.trazos.isEmpty)
         case .escribir: TextField("Tu nombre", text: $r.nombre)
-        case .imagen: elegir("Escoger imagen…", r.imagen, [.image]) { r.imagen = $0 }
+        case .imagen: elegir(tr("Escoger imagen…"), r.imagen, [.image]) { r.imagen = $0 }
         }
-        Campo(nombre: "Certificado digital, opcional", ayuda: "Un archivo .p12 o .pfx. Con él, quien reciba el PDF puede comprobar que no cambió después de la firma.") {
-            elegir("Escoger certificado…", r.certificado, [.pkcs12]) { r.certificado = $0 }
+        Campo(nombre: tr("Certificado digital, opcional"), ayuda: tr("Un archivo .p12 o .pfx. Con él, quien reciba el PDF puede comprobar que no cambió después de la firma.")) {
+            elegir(tr("Escoger certificado…"), r.certificado, [.pkcs12]) { r.certificado = $0 }
         }
         if r.certificado != nil {
-            Campo(nombre: "Contraseña del certificado") { SecureField("", text: $r.clave) }
+            Campo(nombre: tr("Contraseña del certificado")) { SecureField("", text: $r.clave) }
             Button("Firmar sin certificado") { (r.certificado, r.clave) = (nil, "") }.buttonStyle(BotonSimple())
         }
     }

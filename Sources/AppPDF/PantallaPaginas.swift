@@ -28,7 +28,7 @@ struct PantallaPaginas: View {
                         SelectorArchivo(url: $url)
                         Spacer()
                         Button("Extraer a un PDF aparte", action: extraer).buttonStyle(BotonSimple()).disabled(elegidas.isEmpty)
-                        Text(elegidas.isEmpty ? "\(orden.count) páginas" : "\(elegidas.count) de \(orden.count) escogidas").monospacedDigit().foregroundStyle(Estilo.suave)
+                        Text(elegidas.isEmpty ? (orden.count == 1 ? "1 página" : "\(orden.count) páginas") : "\(elegidas.count) de \(orden.count) escogidas").monospacedDigit().foregroundStyle(Estilo.suave)
                     }
                     HStack(spacing: 8) {
                         Button("Escoger todas") { elegidas = Set(orden.map(\.id)) }.keyboardShortcut("a")
@@ -44,7 +44,7 @@ struct PantallaPaginas: View {
                 }
             }
             .padding(24)
-            BarraAccion(verbo: "Guardar", activo: !anteriores.isEmpty) {
+            BarraAccion(verbo: tr("Guardar"), activo: !anteriores.isEmpty) {
                 guard let url else { return }
                 let (o, d) = (orden, modelo.destino)
                 modelo.trabajo.correr { _ in try Paginas.organizar(url, o, en: d) }
@@ -60,7 +60,7 @@ struct PantallaPaginas: View {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 12)], spacing: 12) {
                 ForEach(Array(orden.enumerated()), id: \.element.id) { i, p in
                     if let pagina = doc?.page(at: p.indice) {
-                        Miniatura(pagina: pagina, giro: p.giro, rotulo: p.indice == i ? "\(i + 1)" : "\(i + 1), antes \(p.indice + 1)", elegida: elegidas.contains(p.id), destino: destino == p.id)
+                        Miniatura(pagina: pagina, giro: p.giro, rotulo: p.indice == i ? "\(i + 1)" : tr("\(i + 1), antes \(p.indice + 1)"), elegida: elegidas.contains(p.id), destino: destino == p.id)
                             .onTapGesture { escoger(p.id) }
                             .accessibilityAddTraits(elegidas.contains(p.id) ? [.isButton, .isSelected] : .isButton)
                             .accessibilityAction { escoger(p.id) }
@@ -150,7 +150,7 @@ struct PantallaPaginas: View {
     private func extraer() {
         guard let url else { return }
         let (o, d) = (orden.filter { elegidas.contains($0.id) }, modelo.destino)
-        modelo.trabajo.correr { _ in try Paginas.organizar(url, o, sufijo: "extraído", en: d) }
+        modelo.trabajo.correr { _ in try Paginas.organizar(url, o, sufijo: tr("extraído"), en: d) }
     }
 }
 
@@ -168,7 +168,7 @@ struct Miniatura: View {
                 if let imagen { Image(nsImage: imagen).resizable().scaledToFit().rotationEffect(.degrees(Double(giro))).border(Estilo.linea) }
             }
             .frame(width: 118, height: 118)
-            Text(rotulo).font(.fira(12)).monospacedDigit().foregroundStyle(elegida ? Estilo.acento : Estilo.suave)
+            Text(rotulo).font(.letra(12)).monospacedDigit().foregroundStyle(elegida ? Estilo.acento : Estilo.suave)
         }
         .padding(8)
         .background(elegida || destino ? Estilo.acentoSuave : Color.clear, in: RoundedRectangle(cornerRadius: Estilo.radio))

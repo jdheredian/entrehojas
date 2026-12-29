@@ -10,7 +10,7 @@ struct Encabezado: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(titulo).font(.fira(20, .semibold))
+            Text(titulo).font(.letra(20, .semibold))
             Text(texto).foregroundStyle(Estilo.suave)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -21,55 +21,55 @@ struct Encabezado: View {
 extension Funcion {
     var explicacion: String {
         switch self {
-        case .unir: "Junta varios PDF en uno, en el orden de la lista. Arrastra los archivos para cambiarlo."
-        case .dividir: "Separa un PDF en varios. Los archivos quedan juntos en una carpeta nueva."
-        case .organizar: "Arrastra las páginas para ordenarlas. Escoge una o varias para girarlas, quitarlas o sacarlas aparte."
-        case .recortar: "Marca en la página lo que quieres conservar."
-        case .editarTexto: "Haz clic en un renglón para cambiarlo."
-        case .numerar: "Escribe el número en cada página."
-        case .marcaDeAgua: "Pone un texto o una imagen en todas las páginas."
-        case .formularios: "Llena los campos con un clic o agrega campos nuevos."
-        case .comparar: "Muestra qué texto cambió entre dos versiones de un documento."
-        case .imagenesAPdf: "Junta las imágenes en un PDF, una por página, en el orden de la lista."
-        case .officeAPdf: "Convierte documentos de Office. Usa LibreOffice, que se instala aparte."
-        case .htmlAPdf: "Convierte páginas guardadas en el equipo. No carga nada de internet."
-        case .pdfAWord: "Crea un documento de Word que se puede editar."
-        case .pdfAExcel: "Pasa las tablas del PDF a una hoja de cálculo."
-        case .pdfAPowerPoint: "Crea una presentación con una lámina por página."
-        case .pdfAImagenes: "Guarda cada página como imagen, o saca las imágenes que trae el PDF."
-        case .pdfAMarkdown: "Saca el texto con sus títulos y tablas. Usa Docling, que se instala aparte."
-        case .pdfAPdfA: "Crea una copia para archivo, con las fuentes incluidas. Usa Ghostscript, que se instala aparte."
-        case .comprimir: "Reduce el peso del PDF, sobre todo el de sus imágenes."
-        case .reparar: "Recupera un PDF que no abre o que perdió páginas."
-        case .ocr: "Deja buscar y copiar el texto de un documento escaneado."
-        case .proteger: "Pide una contraseña para abrir el PDF."
-        case .desbloquear: "Guarda una copia sin contraseña. Hay que saber la contraseña."
-        case .firmar: "Pon tu firma en la página. Con un certificado, la firma se puede verificar."
-        case .censurar: "Borra del archivo lo que marques. No se puede recuperar en la copia."
-        case .traducir: "Traduce el texto y conserva el diseño. La traducción la hace macOS en este equipo."
-        case .resumir: "Escribe un resumen con un modelo que corre en este equipo."
+        case .unir: tr("Junta varios PDF en uno, en el orden de la lista. Arrastra los archivos para cambiarlo.")
+        case .dividir: tr("Separa un PDF en varios. Los archivos quedan juntos en una carpeta nueva.")
+        case .organizar: tr("Arrastra las páginas para ordenarlas. Escoge una o varias para girarlas, quitarlas o sacarlas aparte.")
+        case .recortar: tr("Marca en la página lo que quieres conservar.")
+        case .editarTexto: tr("Haz clic en un renglón para cambiarlo.")
+        case .numerar: tr("Escribe el número en cada página.")
+        case .marcaDeAgua: tr("Pone un texto o una imagen en todas las páginas.")
+        case .formularios: tr("Llena los campos con un clic o agrega campos nuevos.")
+        case .comparar: tr("Muestra qué texto cambió entre dos versiones de un documento.")
+        case .imagenesAPdf: tr("Junta las imágenes en un PDF, una por página, en el orden de la lista.")
+        case .officeAPdf: tr("Convierte documentos de Office. Usa LibreOffice, que se instala aparte.")
+        case .htmlAPdf: tr("Convierte páginas guardadas en el equipo. No carga nada de internet.")
+        case .pdfAWord: tr("Crea un documento de Word que se puede editar.")
+        case .pdfAExcel: tr("Pasa las tablas del PDF a una hoja de cálculo.")
+        case .pdfAPowerPoint: tr("Crea una presentación con una lámina por página.")
+        case .pdfAImagenes: tr("Guarda cada página como imagen, o saca las imágenes que trae el PDF.")
+        case .pdfAMarkdown: tr("Saca el texto con sus títulos y tablas. Usa Docling, que se instala aparte.")
+        case .pdfAPdfA: tr("Crea una copia para archivo, con las fuentes incluidas. Usa Ghostscript, que se instala aparte.")
+        case .comprimir: tr("Reduce el peso del PDF, sobre todo el de sus imágenes.")
+        case .reparar: tr("Recupera un PDF que no abre o que perdió páginas.")
+        case .ocr: tr("Deja buscar y copiar el texto de un documento escaneado.")
+        case .proteger: tr("Pide una contraseña para abrir el PDF.")
+        case .desbloquear: tr("Guarda una copia sin contraseña. Hay que saber la contraseña.")
+        case .firmar: tr("Pon tu firma en la página. Con un certificado, la firma se puede verificar.")
+        case .censurar: tr("Borra del archivo lo que marques. No se puede recuperar en la copia.")
+        case .traducir: tr("Traduce el texto y conserva el diseño. La traducción la hace macOS en este equipo.")
+        case .resumir: tr("Escribe un resumen con un modelo que corre en este equipo.")
         }
     }
 
     var verbo: String {
         switch self {
-        case .unir: "Unir"
-        case .dividir: "Dividir"
-        case .recortar: "Recortar"
-        case .numerar: "Numerar"
-        case .marcaDeAgua: "Poner marca"
-        case .comprimir: "Comprimir"
-        case .reparar: "Reparar"
-        case .ocr: "Reconocer texto"
-        case .proteger: "Poner contraseña"
-        case .desbloquear: "Quitar contraseña"
-        case .firmar: "Firmar"
-        case .censurar: "Censurar"
-        case .traducir: "Traducir"
-        case .resumir: "Resumir"
-        case .comparar: "Comparar"
-        case .organizar, .editarTexto, .formularios: "Guardar"
-        default: "Convertir"
+        case .unir: tr("Unir")
+        case .dividir: tr("Dividir")
+        case .recortar: tr("Recortar")
+        case .numerar: tr("Numerar")
+        case .marcaDeAgua: tr("Poner marca")
+        case .comprimir: tr("Comprimir")
+        case .reparar: tr("Reparar")
+        case .ocr: tr("Reconocer texto")
+        case .proteger: tr("Poner contraseña")
+        case .desbloquear: tr("Quitar contraseña")
+        case .firmar: tr("Firmar")
+        case .censurar: tr("Censurar")
+        case .traducir: tr("Traducir")
+        case .resumir: tr("Resumir")
+        case .comparar: tr("Comparar")
+        case .organizar, .editarTexto, .formularios: tr("Guardar")
+        default: tr("Convertir")
         }
     }
 }
@@ -80,10 +80,10 @@ struct PantallaArchivos: View {
     @Environment(Modelo.self) private var modelo
 
     private var motivo: String? {
-        if [.pdfAWord, .pdfAExcel, .pdfAPowerPoint].contains(funcion), !Motor.incluido { return "Todavía no funciona. Falta incluir el motor de conversión en la app." }
-        if funcion == .officeAPdf, Externo.libreOffice.ruta == nil { return "LibreOffice no está instalado. Se instala en la Terminal con: \(Externo.libreOffice.comoInstalar)" }
-        if funcion == .pdfAMarkdown, Externo.docling.ruta == nil { return "Docling no está instalado. Se instala en la Terminal con: \(Externo.docling.comoInstalar). Si ya lo tienes en un proyecto, escógelo en Ajustes." }
-        if funcion == .pdfAPdfA, Externo.ghostscript.ruta == nil { return "Ghostscript no está instalado. Se instala en la Terminal con: \(Externo.ghostscript.comoInstalar)" }
+        if [.pdfAWord, .pdfAExcel, .pdfAPowerPoint].contains(funcion), !Motor.incluido { return tr("Todavía no funciona. Falta incluir el motor de conversión en la app.") }
+        if funcion == .officeAPdf, Externo.libreOffice.ruta == nil { return tr("LibreOffice no está instalado. Se instala en la Terminal con: \(Externo.libreOffice.comoInstalar)") }
+        if funcion == .pdfAMarkdown, Externo.docling.ruta == nil { return tr("Docling no está instalado. Se instala en la Terminal con: \(Externo.docling.comoInstalar). Si ya lo tienes en un proyecto, escógelo en Ajustes.") }
+        if funcion == .pdfAPdfA, Externo.ghostscript.ruta == nil { return tr("Ghostscript no está instalado. Se instala en la Terminal con: \(Externo.ghostscript.comoInstalar)") }
         return nil
     }
 
@@ -122,7 +122,7 @@ struct ListaArchivos: View {
             Group {
                 if utiles.isEmpty {
                     VStack(spacing: 10) {
-                        Text("Arrastra aquí los archivos").font(.fira(15, .medium))
+                        Text("Arrastra aquí los archivos").font(.letra(15, .medium))
                         Text("También puedes arrastrar una carpeta.").foregroundStyle(Estilo.suave)
                         Button("Escoger archivos…") { modelo.escogerArchivos() }.buttonStyle(BotonSimple())
                     }
@@ -176,7 +176,7 @@ struct FilaArchivo: View {
             if let posicion { Text("\(posicion)").monospacedDigit().foregroundStyle(Estilo.suave).frame(width: 22, alignment: .trailing) }
             Text(url.lastPathComponent).lineLimit(1).truncationMode(.middle)
             Spacer()
-            Text(detalle).font(.fira(12)).monospacedDigit().foregroundStyle(Estilo.suave)
+            Text(detalle).font(.letra(12)).monospacedDigit().foregroundStyle(Estilo.suave)
         }
         .padding(.vertical, 3)
         .listRowBackground(Color.clear)
@@ -186,8 +186,8 @@ struct FilaArchivo: View {
             detalle = await Task.detached {
                 let peso = ((try? u.resourceValues(forKeys: [.fileSizeKey]))?.fileSize).map { ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file) } ?? ""
                 guard u.pathExtension.lowercased() == "pdf" else { return peso }
-                guard let d = PDFDocument(url: u) else { return "No abre, \(peso)" }
-                return d.isLocked ? "Con contraseña, \(peso)" : "\(d.pageCount) \(d.pageCount == 1 ? "página" : "páginas"), \(peso)"
+                guard let d = PDFDocument(url: u) else { return tr("No abre, \(peso)") }
+                return d.isLocked ? tr("Con contraseña, \(peso)") : d.pageCount == 1 ? tr("1 página, \(peso)") : tr("\(d.pageCount) páginas, \(peso)")
             }.value
         }
     }
@@ -211,11 +211,11 @@ struct BarraAccion: View {
                 Button("Junto al archivo original") { modelo.destino = nil }
                 Button("Escoger carpeta…", action: escogerDestino)
             } label: {
-                Text("Guardar en: \(modelo.destino?.lastPathComponent ?? "junto al original")").font(.fira(12.5))
+                Text("Guardar en: \(modelo.destino?.lastPathComponent ?? tr("junto al original"))").font(.letra(12.5))
             }
             .fixedSize()
-            .help(modelo.destino?.path ?? "Los resultados quedan en la carpeta de cada archivo")
-            Button(t.corriendo ? "Trabajando" : verbo, action: accion)
+            .help(modelo.destino?.path ?? tr("Los resultados quedan en la carpeta de cada archivo"))
+            Button(t.corriendo ? tr("Trabajando") : verbo, action: accion)
                 .buttonStyle(BotonPrincipal())
                 .keyboardShortcut(.return, modifiers: .command)
                 .disabled(!activo || t.corriendo)
@@ -231,7 +231,7 @@ struct BarraAccion: View {
         case .bien(let r):
             HStack(spacing: 8) {
                 Text(r.archivos.count == 1 ? "Quedó en \(r.archivos[0].lastPathComponent)" : "Quedaron \(r.archivos.count) archivos en \(r.archivos[0].deletingLastPathComponent().lastPathComponent)")
-                    .font(.fira(13, .medium)).lineLimit(1).truncationMode(.middle)
+                    .font(.letra(13, .medium)).lineLimit(1).truncationMode(.middle)
                 if r.archivos.count == 1 { Button("Abrir") { NSWorkspace.shared.open(r.archivos[0]) }.buttonStyle(BotonSimple()) }
                 Button("Mostrar en Finder") { NSWorkspace.shared.activateFileViewerSelecting(r.archivos) }.buttonStyle(BotonSimple())
                 if r.archivos.allSatisfy({ $0.pathExtension == "pdf" }) {
@@ -253,7 +253,7 @@ struct BarraAccion: View {
         p.canChooseDirectories = true
         p.canChooseFiles = false
         p.canCreateDirectories = true
-        p.prompt = "Guardar aquí"
+        p.prompt = tr("Guardar aquí")
         if p.runModal() == .OK { modelo.destino = p.url }
     }
 }
@@ -266,12 +266,12 @@ struct Aviso: View {
 
     var body: some View {
         Button { completo = true } label: {
-            Text(texto).font(.fira(12)).foregroundStyle(color).lineLimit(2).multilineTextAlignment(.leading)
+            Text(texto).font(.letra(12)).foregroundStyle(color).lineLimit(2).multilineTextAlignment(.leading)
         }
         .buttonStyle(.plain)
         .help("Leer completo")
         .popover(isPresented: $completo) {
-            ScrollView { Text(texto).font(.fira(13)).textSelection(.enabled).padding(16).frame(width: 420, alignment: .leading) }.frame(maxHeight: 300)
+            ScrollView { Text(texto).font(.letra(13)).textSelection(.enabled).padding(16).frame(width: 420, alignment: .leading) }.frame(maxHeight: 300)
         }
     }
 }
@@ -285,9 +285,8 @@ struct EnCurso: View {
             let s = max(0, Int(c.date.timeIntervalSince(trabajo.inicio))), (h, t) = (trabajo.hecho, trabajo.total)
             HStack(spacing: 12) {
                 if s >= 1 {
-                    let avance = t > 1 ? "\(h) de \(t), \(s) s" : "Trabajando, \(s) s"
-                    let falta = s > 10 && h > 0 && t > h ? ", faltan unos \(max(1, s * (t - h) / h)) s" : ""
-                    Text(avance + falta).monospacedDigit()
+                    let falta = s > 10 && h > 0 && t > h ? max(1, s * (t - h) / h) : nil
+                    Text(t <= 1 ? tr("Trabajando, \(s) s") : falta.map { tr("\(h) de \(t), \(s) s, faltan unos \($0) s") } ?? tr("\(h) de \(t), \(s) s")).monospacedDigit()
                     Button("Cancelar") { trabajo.cancelar() }.buttonStyle(BotonSimple())
                 }
             }

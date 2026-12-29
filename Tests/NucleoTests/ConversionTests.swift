@@ -98,6 +98,13 @@ import Testing
         let t = try Taller(), a = try t.numerado("a", 2), b = try t.numerado("b", 1)
         let f = Flujograma(nombre: "Entrega", pasos: [Paso(.unir), Paso(.numerar), Paso(.proteger)])
         #expect(try JSONDecoder().decode(Flujograma.self, from: JSONEncoder().encode(f)) == f)
+        // Un flujo guardado antes de que existiera una opción la recibe con su valor inicial.
+        var viejo = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode([f])) as? [[String: Any]])
+        var pasos = try #require(viejo[0]["pasos"] as? [[String: Any]]), o = try #require(pasos[0]["opciones"] as? [String: Any])
+        #expect(o.removeValue(forKey: "idiomaDocumento") != nil)
+        pasos[0]["opciones"] = o
+        viejo[0]["pasos"] = pasos
+        #expect(try Flujograma.leer(JSONSerialization.data(withJSONObject: viejo)) == [f])
         let r = try await Ejecutor.correr(f, [a, b], clave: "abc", en: nil)
         #expect(r.archivos.map(\.lastPathComponent) == ["a (Entrega).pdf"])
         let d = PDFDocument(url: r.archivos[0])!

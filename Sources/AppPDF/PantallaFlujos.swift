@@ -14,7 +14,7 @@ struct PantallaFlujos: View {
         VStack(spacing: 0) {
             HStack(alignment: .top, spacing: 24) {
                 VStack(alignment: .leading, spacing: 16) {
-                    Encabezado(titulo: "Flujos de trabajo", texto: "Hace varios pasos seguidos con un solo clic. Por ejemplo, unir, numerar y comprimir.")
+                    Encabezado(titulo: tr("Flujos de trabajo"), texto: tr("Hace varios pasos seguidos con un solo clic. Por ejemplo, unir, numerar y comprimir."))
                     ListaArchivos(ordenable: true)
                 }
                 ScrollView {
@@ -26,7 +26,7 @@ struct PantallaFlujos: View {
                             }
                             .labelsHidden()
                             Button("Nuevo") {
-                                let f = Flujograma(nombre: "Flujo \(modelo.flujos.count + 1)", pasos: [])
+                                let f = Flujograma(nombre: tr("Flujo \(modelo.flujos.count + 1)"), pasos: [])
                                 modelo.flujos.append(f)
                                 elegido = f.id
                             }
@@ -41,7 +41,7 @@ struct PantallaFlujos: View {
                 .scrollBounceBehavior(.basedOnSize)
             }
             .padding(24)
-            BarraAccion(verbo: "Correr flujo", activo: i != nil && !modelo.flujos[i!].pasos.isEmpty && !modelo.utiles.isEmpty) {
+            BarraAccion(verbo: tr("Correr flujo"), activo: i != nil && !modelo.flujos[i!].pasos.isEmpty && !modelo.utiles.isEmpty) {
                 guard let i else { return }
                 let (f, u, k, d) = (modelo.flujos[i], modelo.utiles, clave, modelo.destino)
                 modelo.trabajo.correr { try await Ejecutor.correr(f, u, clave: k, en: d, $0) }
@@ -52,12 +52,12 @@ struct PantallaFlujos: View {
     }
 
     @ViewBuilder private func editor(_ f: Binding<Flujograma>) -> some View {
-        Campo(nombre: "Nombre", ayuda: "También se agrega al nombre del archivo.") { TextField("", text: f.nombre).textFieldStyle(.roundedBorder) }
+        Campo(nombre: tr("Nombre"), ayuda: tr("También se agrega al nombre del archivo.")) { TextField("", text: f.nombre).textFieldStyle(.roundedBorder) }
         ForEach(f.pasos) { p in
             let n = f.wrappedValue.pasos.firstIndex { $0.id == p.wrappedValue.id } ?? 0
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 6) {
-                    Text("\(n + 1). \(p.wrappedValue.funcion.nombre)").font(.fira(13, .medium))
+                    Text("\(n + 1). \(p.wrappedValue.funcion.nombre)").font(.letra(13, .medium))
                     Spacer()
                     Button("Subir") { f.wrappedValue.pasos.swapAt(n, n - 1) }.disabled(n == 0)
                     Button("Quitar") { f.wrappedValue.pasos.remove(at: n) }
@@ -74,7 +74,7 @@ struct PantallaFlujos: View {
         }
         .fixedSize()
         if f.wrappedValue.pasos.contains(where: { [.proteger, .desbloquear].contains($0.funcion) }) {
-            Campo(nombre: "Contraseña", ayuda: "Se pide cada vez y no se guarda.") { SecureField("", text: $clave).textFieldStyle(.roundedBorder) }
+            Campo(nombre: tr("Contraseña"), ayuda: tr("Se pide cada vez y no se guarda.")) { SecureField("", text: $clave).textFieldStyle(.roundedBorder) }
         }
         HStack {
             if porBorrar {

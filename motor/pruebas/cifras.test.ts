@@ -4,8 +4,8 @@ import test from 'node:test'
 import { detectDecimalMark, parseCellValue } from '../genoffice/packages/pdf2docx/src/rebuild-xlsx/numbers.ts'
 
 /** Lee una tabla como lo hace el conversor: primero decide el formato y después cada celda. */
-function leer(celdas: string[], texto: string[] = []) {
-  const signo = detectDecimalMark(celdas, texto)
+function leer(celdas: string[], texto: string[] = [], idioma: 'dot' | 'comma' | 'unknown' = 'unknown') {
+  const signo = detectDecimalMark(celdas, texto, idioma)
   return celdas.map((c) => {
     const v = parseCellValue(c, signo)
     return v.kind === 'number' ? v.value : v.text
@@ -35,6 +35,14 @@ test('una cifra ambigua sin otras que la aclaren queda como texto', () => {
 test('el texto del documento ayuda a decidir', () => {
   assert.deepEqual(leer(['1.322'], ['El contrato vale $12.500.000 en total.']), [1322])
   assert.deepEqual(leer(['1.322'], ['NIT 900.123.456-7']), [1322])
+})
+
+test('si el documento no alcanza, decide el idioma escogido', () => {
+  assert.deepEqual(leer(['1.322', '$7.200', '1,322'], [], 'comma'), [1322, 7200, 1.322])
+  assert.deepEqual(leer(['1.322', '$7.200', '1,322'], [], 'dot'), [1.322, 7.2, 1322])
+  // El documento manda sobre el idioma.
+  assert.deepEqual(leer(['1.491.000', '1.322'], [], 'dot'), [1491000, 1322])
+  assert.deepEqual(leer(['1,491,000.50', '1.322'], [], 'comma'), [1491000.5, 1.322])
 })
 
 test('si las señales se contradicen, solo se leen las cifras seguras', () => {

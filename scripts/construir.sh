@@ -7,11 +7,12 @@ modo=release
 if [[ "${1:-}" == "--captura" ]]; then modo=debug; fi
 app="build/App PDF.app"
 
+if [[ "$modo" == release ]]; then bash scripts/textos.sh; fi
 swift build -c "$modo" --product AppPDF
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$(swift build -c "$modo" --show-bin-path)/AppPDF" "$app/Contents/MacOS/AppPDF"
-cp -R Recursos/Fuentes "$app/Contents/Resources/Fuentes"
+cp -R Recursos/es.lproj Recursos/en.lproj "$app/Contents/Resources/"
 if [[ -d Recursos/Motor ]]; then cp -R Recursos/Motor "$app/Contents/Resources/Motor"; fi
 cp Recursos/Info.plist "$app/Contents/Info.plist"
 

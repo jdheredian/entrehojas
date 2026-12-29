@@ -35,7 +35,7 @@ public enum Imagenes {
             }
         }
         ctx.closePDF()
-        let salida = Archivos.salida(para: urls[0], sufijo: urls.count > 1 ? "\(urls.count) imágenes" : "", en: carpeta)
+        let salida = Archivos.salida(para: urls[0], sufijo: urls.count > 1 ? tr("\(urls.count) imágenes") : "", en: carpeta)
         try Archivos.guardar(datos as Data, en: salida)
         return Resultado(archivos: [salida])
     }
@@ -58,7 +58,7 @@ public enum Imagenes {
 
     static func dePdf(_ url: URL, _ o: Opciones, en carpeta: URL?, _ progreso: Progreso) throws -> Resultado {
         let base = url.deletingPathExtension().lastPathComponent
-        let dentro = Archivos.libre(carpeta ?? url.deletingLastPathComponent(), "\(base) (imágenes)", "")
+        let dentro = Archivos.libre(carpeta ?? url.deletingLastPathComponent(), tr("\(base) (imágenes)"), "")
         var archivos: [URL] = []
         func guardar(_ datos: Data, _ nombre: String, _ ext: String) throws {
             if archivos.isEmpty { try FileManager.default.createDirectory(at: dentro, withIntermediateDirectories: true) }
@@ -76,9 +76,9 @@ public enum Imagenes {
                 guard case .flujo(let f) = doc.obtener(n) else { continue }
                 let (crudo, filtro) = doc.descomprimir(f)
                 if filtro == "DCTDecode" {
-                    try guardar(crudo, "\(base) imagen \(i + 1)", "jpg")
+                    try guardar(crudo, tr("\(base) imagen \(i + 1)"), "jpg")
                 } else if let img = doc.imagen(f), let png = codificar(img, .png) {
-                    try guardar(png, "\(base) imagen \(i + 1)", "png")
+                    try guardar(png, tr("\(base) imagen \(i + 1)"), "png")
                 }
             }
             guard !archivos.isEmpty else { throw ErrorPDF("\(url.lastPathComponent) no tiene imágenes adentro.") }
@@ -92,7 +92,7 @@ public enum Imagenes {
                       let datos = codificar(img, o.formatoImagen == .jpg ? .jpeg : .png, calidad: 0.9) else {
                     throw ErrorPDF("No se pudo dibujar la página \(i + 1).")
                 }
-                try guardar(datos, "\(base) pág. \(String(format: "%0\(cifras)d", i + 1))", o.formatoImagen.rawValue)
+                try guardar(datos, tr("\(base) pág. \(String(format: "%0\(cifras)d", i + 1))"), o.formatoImagen.rawValue)
             }
         }
         return Resultado(archivos: archivos)

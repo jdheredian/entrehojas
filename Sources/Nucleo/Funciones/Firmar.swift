@@ -58,7 +58,7 @@ public enum Firmar {
         let firmado = try firmaDigital(doc, pagina, zona, rubrica, certificado)
         guard PDFDocument(data: firmado) != nil else { throw ErrorPDF("La firma no quedó bien, así que no se guardó nada.") }
         try Archivos.guardar(firmado, en: salida)
-        return Resultado(archivos: [salida], avisos: ["Firmado con el certificado de \(certificado.titular). Si el PDF se cambia después, la firma deja de ser válida."])
+        return Resultado(archivos: [salida], avisos: [tr("Firmado con el certificado de \(certificado.titular). Si el PDF se cambia después, la firma deja de ser válida.")])
     }
 
     private static func dibujar(_ rubrica: Rubrica, en r: CGRect, _ ctx: CGContext) throws {
@@ -116,9 +116,9 @@ public enum Firmar {
         try dibujar(rubrica, en: CGRect(x: 0, y: conTexto ? 12 : 0, width: t.width, height: t.height - (conTexto ? 12 : 0)), ctx)
         let ahora = Date()
         if conTexto {
-            let fecha = ahora.formatted(.dateTime.day().month(.twoDigits).year().hour().minute().locale(Locale(identifier: "es_CO")))
+            let fecha = ahora.formatted(.dateTime.day().month(.twoDigits).year().hour().minute().locale(Locale(identifier: Idioma.deLaApp == .es ? "es_CO" : "en_US")))
             var tam = 6.5
-            func hacer() -> CTLine { Marcas.linea("Firmado por \(cert.titular), \(fecha)", CTFontCreateWithName("Helvetica" as CFString, tam, nil), CGColor(gray: 0.25, alpha: 1)) }
+            func hacer() -> CTLine { Marcas.linea(tr("Firmado por \(cert.titular), \(fecha)"), CTFontCreateWithName("Helvetica" as CFString, tam, nil), CGColor(gray: 0.25, alpha: 1)) }
             while tam > 3, CTLineGetTypographicBounds(hacer(), nil, nil, nil) > t.width { tam -= 0.5 }
             ctx.textPosition = CGPoint(x: 0, y: 3)
             CTLineDraw(hacer(), ctx)

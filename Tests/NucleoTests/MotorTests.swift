@@ -114,6 +114,16 @@ import Testing
     }
 
     /// Un escaneado no trae texto: el conversor lo lee con Vision.
+    /// En "412.300" el punto puede ser de miles o decimal, y el documento no trae otras cifras que lo aclaren.
+    @Test func elIdiomaDecideLasCifrasAmbiguas() async throws {
+        let pdf = try Data(contentsOf: Self.muestra("dos_columnas"))
+        for (idioma, esperada) in [(Idioma.es, 412_300.0), (.en, 412.3)] {
+            let t = try Taller("idioma")
+            let hoja = try await parte(try t.escribir("hoja.xlsx", Motor.compartido.convertir(pdf, a: .xlsx, idioma, Progreso()).archivo), "xl/worksheets/sheet1.xml")
+            #expect(hoja.trozos("v").map(\.textoXML).compactMap(Double.init).contains(esperada))
+        }
+    }
+
     @Test func escaneado() async throws {
         let t = try Taller("escaneado")
         let pagina = try #require(CGPDFDocument(Self.muestra("factura") as CFURL)?.page(at: 1)), k = 200 / 72.0

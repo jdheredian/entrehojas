@@ -14,57 +14,57 @@ public enum Funcion: String, CaseIterable, Codable, Identifiable, Sendable {
 
     public var nombre: String {
         switch self {
-        case .unir: "Unir PDF"
-        case .dividir: "Dividir PDF"
-        case .organizar: "Organizar páginas"
-        case .recortar: "Recortar márgenes"
-        case .editarTexto: "Editar texto"
-        case .numerar: "Numerar páginas"
-        case .marcaDeAgua: "Poner marca de agua"
-        case .formularios: "Llenar y crear formularios"
-        case .comparar: "Comparar dos PDF"
-        case .imagenesAPdf: "Imágenes a PDF"
-        case .officeAPdf: "Word, Excel y PowerPoint a PDF"
-        case .htmlAPdf: "HTML a PDF"
-        case .pdfAWord: "PDF a Word"
-        case .pdfAExcel: "PDF a Excel"
-        case .pdfAPowerPoint: "PDF a PowerPoint"
-        case .pdfAImagenes: "PDF a imágenes"
-        case .pdfAMarkdown: "PDF a Markdown"
-        case .pdfAPdfA: "PDF a PDF/A"
-        case .comprimir: "Comprimir"
-        case .reparar: "Reparar"
-        case .ocr: "Reconocer texto (OCR)"
-        case .proteger: "Poner contraseña"
-        case .desbloquear: "Quitar contraseña"
-        case .firmar: "Firmar"
-        case .censurar: "Censurar"
-        case .traducir: "Traducir"
-        case .resumir: "Resumir"
+        case .unir: tr("Unir PDF")
+        case .dividir: tr("Dividir PDF")
+        case .organizar: tr("Organizar páginas")
+        case .recortar: tr("Recortar márgenes")
+        case .editarTexto: tr("Editar texto")
+        case .numerar: tr("Numerar páginas")
+        case .marcaDeAgua: tr("Poner marca de agua")
+        case .formularios: tr("Llenar y crear formularios")
+        case .comparar: tr("Comparar dos PDF")
+        case .imagenesAPdf: tr("Imágenes a PDF")
+        case .officeAPdf: tr("Word, Excel y PowerPoint a PDF")
+        case .htmlAPdf: tr("HTML a PDF")
+        case .pdfAWord: tr("PDF a Word")
+        case .pdfAExcel: tr("PDF a Excel")
+        case .pdfAPowerPoint: tr("PDF a PowerPoint")
+        case .pdfAImagenes: tr("PDF a imágenes")
+        case .pdfAMarkdown: tr("PDF a Markdown")
+        case .pdfAPdfA: tr("PDF a PDF/A")
+        case .comprimir: tr("Comprimir")
+        case .reparar: tr("Reparar")
+        case .ocr: tr("Reconocer texto (OCR)")
+        case .proteger: tr("Poner contraseña")
+        case .desbloquear: tr("Quitar contraseña")
+        case .firmar: tr("Firmar")
+        case .censurar: tr("Censurar")
+        case .traducir: tr("Traducir")
+        case .resumir: tr("Resumir")
         }
     }
 
     /// Lo que se agrega al nombre del archivo de salida.
     var sufijo: String {
         switch self {
-        case .unir: "unido"
-        case .dividir: "parte"
-        case .organizar: "organizado"
-        case .recortar: "recortado"
-        case .editarTexto: "editado"
-        case .numerar: "numerado"
-        case .marcaDeAgua: "con marca"
-        case .formularios: "formulario"
-        case .comparar: "comparación"
-        case .comprimir: "comprimido"
-        case .reparar: "reparado"
-        case .ocr: "con texto"
-        case .proteger: "con contraseña"
-        case .desbloquear: "sin contraseña"
-        case .firmar: "firmado"
-        case .censurar: "censurado"
-        case .traducir: "traducido"
-        case .resumir: "resumen"
+        case .unir: tr("unido")
+        case .dividir: tr("parte")
+        case .organizar: tr("organizado")
+        case .recortar: tr("recortado")
+        case .editarTexto: tr("editado")
+        case .numerar: tr("numerado")
+        case .marcaDeAgua: tr("con marca")
+        case .formularios: tr("formulario")
+        case .comparar: tr("comparación")
+        case .comprimir: tr("comprimido")
+        case .reparar: tr("reparado")
+        case .ocr: tr("con texto")
+        case .proteger: tr("con contraseña")
+        case .desbloquear: tr("sin contraseña")
+        case .firmar: tr("firmado")
+        case .censurar: tr("censurado")
+        case .traducir: tr("traducido")
+        case .resumir: tr("resumen")
         case .pdfAPdfA: "PDF-A"
         default: ""
         }
@@ -124,6 +124,8 @@ public struct Opciones: Codable, Equatable, Sendable {
     public var hoja = TamanoHoja.comoImagen
     public var margenHoja = 0.0
     public var ocrEnTodas = false
+    /// El idioma del documento. Decide qué cifra es "1.322" cuando el documento no alcanza para saberlo, y qué letras busca el OCR.
+    public var idiomaDocumento = Idioma.deLaApp
     public var versionPdfA = 2
 
     /// Las contraseñas no se guardan en ningún archivo.
@@ -134,14 +136,18 @@ public struct Opciones: Codable, Equatable, Sendable {
     public var idiomaDesde = "en"
     public var idiomaHasta = "es"
 
+    /// Quién escribe el resumen. Sin escoger, el de Apple si está activo y si no Ollama.
+    public var modelo: Resumir.Modelo?
+    public var idiomaResumen = Idioma.deLaApp
+
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
         case division, cadaTantas, rangos, margenArriba, margenAbajo, margenIzquierda, margenDerecha
         case lugar, formatoNumero, primerNumero, desdePagina, tamanoNumero
         case textoMarca, imagenMarca, opacidad, giroMarca, tamanoMarca, mosaico, marcaDebajo
-        case compresion, formatoImagen, puntosPorPulgada, soloImagenesDentro, hoja, margenHoja, ocrEnTodas, versionPdfA
-        case permitirImprimir, permitirCopiar, idiomaDesde, idiomaHasta
+        case compresion, formatoImagen, puntosPorPulgada, soloImagenesDentro, hoja, margenHoja, ocrEnTodas, idiomaDocumento, versionPdfA
+        case permitirImprimir, permitirCopiar, idiomaDesde, idiomaHasta, modelo, idiomaResumen
     }
 }
 

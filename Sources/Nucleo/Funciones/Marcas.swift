@@ -19,9 +19,9 @@ enum Marcas {
             let n = o.primerNumero + i
             let s = switch o.formatoNumero {
             case .solo: "\(n)"
-            case .deTotal: "\(n) de \(total)"
-            case .pagina: "Página \(n)"
-            case .paginaDeTotal: "Página \(n) de \(total)"
+            case .deTotal: tr("\(String(n)) de \(String(total))")
+            case .pagina: tr("Página \(String(n))")
+            case .paginaDeTotal: tr("Página \(String(n)) de \(String(total))")
             }
             let l = linea(s, fuente, CGColor(gray: 0, alpha: 1))
             let ancho = CTLineGetTypographicBounds(l, nil, nil, nil), margen = 36.0

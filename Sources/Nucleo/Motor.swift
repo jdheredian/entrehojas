@@ -30,15 +30,17 @@ public final class Motor: @unchecked Sendable {
     private var contexto: JSContext?
     private var falla: String?
     private var progreso: (Int, Int) -> Bool = { _, _ in true }
+    private var idioma = Idioma.es
 
     init(_ origen: URL) { self.origen = origen }
 
     // MARK: Convertir
 
-    func convertir(_ pdf: Data, a formato: Formato, _ p: Progreso) async throws -> (archivo: Data, paginas: [Pagina]) {
+    func convertir(_ pdf: Data, a formato: Formato, _ idioma: Idioma = .es, _ p: Progreso) async throws -> (archivo: Data, paginas: [Pagina]) {
         let cancelado = Marca()
         return try await withTaskCancellationHandler {
             try await enHiloPropio {
+                self.idioma = idioma
                 self.progreso = { h, t in
                     p.informar(h, t)
                     return !cancelado.puesta
@@ -47,7 +49,7 @@ public final class Motor: @unchecked Sendable {
                 let wasm: @convention(block) () -> JSValue? = { [origen = self.origen] in
                     (try? Data(contentsOf: origen.appendingPathComponent("pdfium.wasm"))).flatMap { Self.bytes($0, c)?.objectForKeyedSubscript("buffer") }
                 }
-                let args: [Any] = [formato.rawValue, Self.bytes(pdf, c)!, JSValue(object: wasm, in: c)!]
+                let args: [Any] = [formato.rawValue, Self.bytes(pdf, c)!, JSValue(object: wasm, in: c)!, idioma.rawValue]
                 do {
                     let r = try self.esperar(c.objectForKeyedSubscript("convertir").call(withArguments: args), c)
                     guard let archivo = Self.datos(r.objectForKeyedSubscript("archivo")) else { throw ErrorPDF("El conversor no devolvió ningún archivo.") }
@@ -117,7 +119,7 @@ public final class Motor: @unchecked Sendable {
 
     /// Atiende los temporizadores hasta que la promesa termine.
     private func esperar(_ v: JSValue?, _ c: JSContext) throws -> JSValue {
-        if let falla { self.falla = nil; throw ErrorPDF(falla) }
+        if let falla { self.falla = nil; throw ErrorPDF(texto: falla) }
         guard let v, v.hasProperty("then") else { return v ?? JSValue(undefinedIn: c) }
         var listo: JSValue?, error: String?
         let bien: @convention(block) (JSValue) -> Void = { listo = $0 }
@@ -132,17 +134,17 @@ public final class Motor: @unchecked Sendable {
             guard c.objectForKeyedSubscript("siguienteTurno").call(withArguments: []).toBool() else { break }
             if let falla { self.falla = nil; error = falla }
         }
-        if let error { throw ErrorPDF(Self.explicar(error)) }
+        if let error { throw ErrorPDF(texto: Self.explicar(error)) }
         guard let listo else { throw ErrorPDF("El conversor se detuvo sin terminar.") }
         return listo
     }
 
     private static func explicar(_ e: String) -> String {
         switch e.split(separator: "\n").first.map(String.init) ?? e {
-        case "password-required": "El PDF tiene contraseña. Usa primero Quitar contraseña."
-        case "corrupt": "El PDF está dañado. Usa primero Reparar."
-        case "unsupported": "El PDF usa una protección que el conversor no entiende."
-        default: "El conversor falló. \(e)"
+        case "password-required": tr("El PDF tiene contraseña. Usa primero Quitar contraseña.")
+        case "corrupt": tr("El PDF está dañado. Usa primero Reparar.")
+        case "unsupported": tr("El PDF usa una protección que el conversor no entiende.")
+        default: tr("El conversor falló. \(e)")
         }
     }
 
@@ -225,8 +227,8 @@ public final class Motor: @unchecked Sendable {
         }
 
         let avance: @convention(block) (Int, Int) -> Bool = { [unowned self] h, t in progreso(h, t) }
-        let ocr: @convention(block) (JSValue) -> Any? = { v in
-            guard let d = Self.datos(v), let img = Imagenes.abrir(d), let r = try? Ocr.leer(img) else { return NSNull() }
+        let ocr: @convention(block) (JSValue) -> Any? = { [unowned self] v in
+            guard let d = Self.datos(v), let img = Imagenes.abrir(d), let r = try? Ocr.leer(img, idioma) else { return NSNull() }
             return ["paperShare": Ocr.papel(img), "lines": r.map { l in
                 ["text": l.texto, "confidence": l.confianza, "box": ["x0": l.caja.minX, "y0": l.caja.minY, "x1": l.caja.maxX, "y1": l.caja.maxY]] as [String: Any]
             }] as [String: Any]

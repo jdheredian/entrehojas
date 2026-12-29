@@ -412,14 +412,14 @@ function emitTextRow(sheet: SheetBuilder, styles: StylePool, block: TextBlock): 
 }
 
 /** El signo decimal que usan las cifras del documento, con las tablas y el texto de todas las páginas. */
-function decimalMarkOf(pages: readonly IrPage[]): DecimalMark {
+function decimalMarkOf(pages: readonly IrPage[], fallback?: DecimalMark): DecimalMark {
   const cells: string[] = []
   const prose: string[] = []
   for (const block of pages.flatMap((p) => p.blocks)) {
     if (block.kind === 'table') cells.push(...block.rows.flat().map(tableCellText))
     else if (block.kind === 'text') prose.push(flattenBlockText(block))
   }
-  return detectDecimalMark(cells, prose)
+  return detectDecimalMark(cells, prose, fallback)
 }
 
 function emitGroup(
@@ -586,15 +586,16 @@ function headerFooterOf(
 export async function rebuildXlsx(
   pages: IrPage[],
   furnitureHf: readonly FurnitureHf[] = [],
+  decimalMark?: DecimalMark,
 ): Promise<RebuildXlsxResult> {
   const styles = new StylePool()
   const groups = planPageGroups(pages)
-  const decimalMark = decimalMarkOf(pages)
+  const mark = decimalMarkOf(pages, decimalMark)
   let sheets: SheetSpec[] = groups.map((g) =>
     emitGroup(
       g.map((i) => pages[i]!),
       styles,
-      decimalMark,
+      mark,
     ),
   )
   // an empty workbook is invalid — a PDF with zero pages still ships one sheet

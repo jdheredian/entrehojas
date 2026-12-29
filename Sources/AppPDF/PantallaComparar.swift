@@ -39,7 +39,7 @@ struct PantallaComparar: View {
                 }
             }
             .padding(24)
-            BarraAccion(verbo: "Guardar informe", activo: c != nil) {
+            BarraAccion(verbo: tr("Guardar informe"), activo: c != nil) {
                 guard let antes, let despues, let c else { return }
                 let d = modelo.destino
                 modelo.trabajo.correr { _ in try Comparar.informe(antes, despues, c, en: d) }
@@ -69,7 +69,7 @@ struct PantallaComparar: View {
 
     private func lista(_ c: Comparar.Comparacion) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(c.diferencias.isEmpty ? "El texto es igual" : "\(c.diferencias.count) \(c.diferencias.count == 1 ? "cambio" : "cambios") en el texto").font(.fira(13, .medium)).monospacedDigit()
+            Text(c.diferencias.isEmpty ? "El texto es igual" : c.diferencias.count == 1 ? "1 cambio en el texto" : "\(c.diferencias.count) cambios en el texto").font(.letra(13, .medium)).monospacedDigit()
             if !c.visuales.isEmpty {
                 Text("Se ven distintas aunque el texto es igual: \(c.visuales.map { String($0 + 1) }.joined(separator: ", ")).").foregroundStyle(Estilo.suave)
             }
@@ -78,7 +78,7 @@ struct PantallaComparar: View {
                     VStack(alignment: .leading, spacing: 3) {
                         if !d.antes.isEmpty { Text("Antes: \(d.antes)").lineLimit(3) }
                         if !d.despues.isEmpty { Text("Después: \(d.despues)").lineLimit(3) }
-                        Text("Página \((d.paginaDespues ?? d.paginaAntes ?? 0) + 1)").font(.fira(12)).foregroundStyle(Estilo.suave)
+                        Text("Página \((d.paginaDespues ?? d.paginaAntes ?? 0) + 1)").font(.letra(12)).foregroundStyle(Estilo.suave)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())

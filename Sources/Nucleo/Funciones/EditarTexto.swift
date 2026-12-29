@@ -144,7 +144,7 @@ public enum EditarTexto {
             for c in cambios where c.pagina == tocadas[k] && !c.nuevo.isEmpty {
                 let r = c.renglon, l = Marcas.linea(c.nuevo, r.ctFont, r.cgColor)
                 let limpio = r.fuente.split(separator: "+").last.map(String.init) ?? r.fuente, usada = CTFontCopyPostScriptName(r.ctFont) as String
-                if usada != limpio { avisos.insert("La letra \(limpio) no está instalada y se usó \(CTFontCopyFamilyName(r.ctFont) as String).") }
+                if usada != limpio { avisos.insert(tr("La letra \(limpio) no está instalada y se usó \(CTFontCopyFamilyName(r.ctFont) as String).")) }
                 ctx.saveGState()
                 ctx.translateBy(x: r.base.x, y: r.base.y)
                 ctx.rotate(by: r.angulo)

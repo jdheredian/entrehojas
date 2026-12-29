@@ -54,12 +54,12 @@ public enum Paginas {
         }
         // Los archivos quedan juntos en una carpeta nueva para no llenar la de origen.
         let base = url.deletingPathExtension().lastPathComponent
-        let dentro = Archivos.libre(carpeta ?? url.deletingLastPathComponent(), "\(base) (dividido)", "")
+        let dentro = Archivos.libre(carpeta ?? url.deletingLastPathComponent(), tr("\(base) (dividido)"), "")
         try FileManager.default.createDirectory(at: dentro, withIntermediateDirectories: true)
         var archivos: [URL] = []
         for (i, g) in grupos.enumerated() {
             try progreso.paso(i, de: grupos.count)
-            let nombre = g.count == 1 ? "\(base) pág. \(g[0] + 1)" : "\(base) págs. \(g[0] + 1)-\(g.last! + 1)"
+            let nombre = g.count == 1 ? tr("\(base) pág. \(g[0] + 1)") : tr("\(base) págs. \(g[0] + 1)-\(g.last! + 1)")
             let salida = Archivos.libre(dentro, nombre, "pdf")
             try Archivos.guardar(try armar([doc], g.map { PaginaPuesta(indice: $0) }), en: salida)
             archivos.append(salida)
@@ -101,6 +101,6 @@ public enum Paginas {
         }
         let salida = Archivos.salida(para: url, sufijo: Funcion.recortar.sufijo, en: carpeta)
         try Archivos.guardar(doc.escribir(), en: salida)
-        return Resultado(archivos: [salida], avisos: ["Lo recortado deja de verse, pero sigue dentro del archivo. Para borrar información usa Censurar."])
+        return Resultado(archivos: [salida], avisos: [tr("Lo recortado deja de verse, pero sigue dentro del archivo. Para borrar información usa Censurar.")])
     }
 }

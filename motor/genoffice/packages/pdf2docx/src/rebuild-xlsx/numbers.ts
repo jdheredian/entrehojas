@@ -8,7 +8,8 @@
  * Archivo cambiado para App PDF. El original solo entiende la coma como
  * separador de miles y el punto como decimal, así que "$450.000" quedaba en
  * 450. Ahora el formato se decide con todas las cifras del documento
- * (detectDecimalMark) y lo que sigue siendo ambiguo se deja como texto.
+ * (detectDecimalMark). Si no alcanzan, decide el idioma que la persona escogió, y
+ * si se contradicen, lo ambiguo se deja como texto.
  */
 
 /** builtin numFmt ids (ECMA-376 §18.8.30); custom codes get ids ≥ 164 */
@@ -93,10 +94,15 @@ function hintOf(digits: string): { mark: 'dot' | 'comma'; sure: boolean } | null
 /**
  * Decide el signo decimal del documento. Primero cuentan las cifras seguras de
  * todo el texto y, si no hay, las celdas que solo parecen decimales. Un "1.2" en
- * un párrafo no cuenta porque suele ser el número de una sección. Si las señales
- * se contradicen, el resultado es 'unknown'.
+ * un párrafo no cuenta porque suele ser el número de una sección. Si no hay
+ * ninguna señal decide `fallback`, que sale del idioma escogido, y si las señales
+ * se contradicen el resultado es 'unknown'.
  */
-export function detectDecimalMark(cells: Iterable<string>, prose: Iterable<string>): DecimalMark {
+export function detectDecimalMark(
+  cells: Iterable<string>,
+  prose: Iterable<string>,
+  fallback: DecimalMark = 'unknown',
+): DecimalMark {
   const sure = new Set<'dot' | 'comma'>()
   const likely = new Set<'dot' | 'comma'>()
   const read = (text: string, whole: boolean): void => {
@@ -109,6 +115,7 @@ export function detectDecimalMark(cells: Iterable<string>, prose: Iterable<strin
   for (const c of cells) read(c, /^[-\s$¥￥€£元%0-9.,]+$/.test(c))
   for (const p of prose) read(p, false)
   const found = sure.size > 0 ? sure : likely
+  if (found.size === 0) return fallback
   return found.size === 1 ? [...found][0]! : 'unknown'
 }
 
