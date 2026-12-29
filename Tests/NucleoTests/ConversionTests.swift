@@ -31,6 +31,15 @@ import Testing
         }
     }
 
+    /// Se cancela antes de abrir el programa, mientras se abre y cuando ya corre.
+    @Test(arguments: [0, 1, 5, 20, 300]) func cancelarDetieneElPrograma(ms: Int) async throws {
+        let inicio = Date(), t = Task { try await Externo.correr(URL(fileURLWithPath: "/bin/sleep"), ["20"]) }
+        if ms > 0 { try await Task.sleep(for: .milliseconds(ms)) }
+        t.cancel()
+        await #expect(throws: CancellationError.self) { _ = try await t.value }
+        #expect(Date().timeIntervalSince(inicio) < 10)
+    }
+
     @Test(.enabled(if: Externo.ghostscript.ruta != nil)) func pdfAQuedaMarcadoYConSuTexto() async throws {
         let t = try Taller(), a = try EstructuraTests.mezcla(t)
         let r = try await Ejecutor.correr(.pdfAPdfA, [a], Opciones(), en: nil).archivos[0]

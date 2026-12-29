@@ -189,6 +189,10 @@
 "LibreOffice no pudo convertir %@." = "LibreOffice could not convert %@.";
 "LibreOffice no pudo abrir %@. Puede estar dañado o tener contraseña." = "LibreOffice could not open %@. It may be damaged or password-protected.";
 "%@ está vacío." = "%@ is empty.";
+"El PDF muestra los cambios sin aceptar, también lo borrado. Para quitarlos, acéptalos o recházalos en %@ y convierte otra vez." = "The PDF shows tracked changes, including deleted text. To remove them, accept or reject them in %@ and convert again.";
+"Hojas de Excel" = "Excel sheets";
+"Ajustar al ancho de la página" = "Fit to page width";
+"Una tabla más ancha que la página queda horizontal y se reduce hasta que quepa. Sin marcar, sale partida en varias páginas, como al imprimirla." = "A table wider than the page is set to landscape and scaled down until it fits. If unchecked, it is split across pages, as when printing it.";
 "Docling no devolvió ningún texto de %@." = "Docling did not return any text from %@.";
 "Docling no tiene sus modelos en el equipo. Se bajan una vez, en la Terminal, con: docling-tools models download" = "Docling does not have its models on this Mac. Download them once, in Terminal, with: docling-tools models download";
 "LibreOffice no está instalado. Se instala en la Terminal con: %@" = "LibreOffice is not installed. Install it in Terminal with: %@";

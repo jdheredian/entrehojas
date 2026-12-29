@@ -5,7 +5,7 @@ import SwiftUI
 
 /// Una zona marcada sobre una página, en sus coordenadas internas.
 struct Marca: Equatable {
-    enum Clase { case censura, zona, renglon, quitado, agregado }
+    enum Clase { case censura, censuraDeTexto, zona, renglon, quitado, agregado }
     var pagina: Int
     var rect: CGRect
     var clase: Clase
@@ -58,11 +58,13 @@ struct LienzoPDF: NSViewRepresentable {
             for (p, a) in m.puestas { p.removeAnnotation(a) }
             m.puestas = marcas.compactMap { x in
                 guard let p = documento.page(at: x.pagina) else { return nil }
-                let a = PDFAnnotation(bounds: x.rect, forType: .square, withProperties: nil), b = PDFBorder(), acento = NSColor(srgbRed: 0.12, green: 0.37, blue: 0.48, alpha: 1)
+                // El recuadro de un texto no cubre las tildes de las mayúsculas ni la punta de una "j". Al guardar se borran enteras.
+                let r = x.rect, caja = x.clase == .censuraDeTexto ? CGRect(x: r.minX, y: r.minY - r.height * 0.1, width: r.width, height: r.height * 1.27) : r
+                let a = PDFAnnotation(bounds: caja, forType: .square, withProperties: nil), b = PDFBorder(), acento = NSColor(srgbRed: 0.12, green: 0.37, blue: 0.48, alpha: 1)
                 b.lineWidth = 1
                 a.border = b
                 switch x.clase {
-                case .censura: (a.color, a.interiorColor) = (.black, .black)
+                case .censura, .censuraDeTexto: (a.color, a.interiorColor) = (.black, .black)
                 case .zona, .renglon: (a.color, a.interiorColor) = (acento, acento.withAlphaComponent(0.1))
                 case .quitado: (a.color, a.interiorColor) = (.clear, NSColor(srgbRed: 0.85, green: 0.2, blue: 0.15, alpha: 0.25))
                 case .agregado: (a.color, a.interiorColor) = (.clear, NSColor(srgbRed: 0.05, green: 0.6, blue: 0.35, alpha: 0.25))

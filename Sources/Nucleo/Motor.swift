@@ -73,7 +73,7 @@ public final class Motor: @unchecked Sendable {
         }
     }
 
-    private final class Marca: @unchecked Sendable {
+    final class Marca: @unchecked Sendable {
         private let llave = NSLock()
         private var valor = false
         var puesta: Bool {

@@ -13,7 +13,7 @@ struct CensuraEnCurso {
     func quedan(_ h: Hallazgo) -> [Hallazgo.Lugar] { h.lugares.filter { !quitados.contains($0) } }
 
     var zonas: [Marca] {
-        aMano + (hallazgos ?? []).flatMap(quedan).map { Marca(pagina: $0.pagina, rect: $0.rect, clase: .censura) }
+        aMano + (hallazgos ?? []).flatMap(quedan).map { Marca(pagina: $0.pagina, rect: $0.rect, clase: .censuraDeTexto) }
     }
 
     /// Quita lo que esté marcado en un punto.
@@ -108,7 +108,7 @@ struct PanelCensurar: View {
     private func buscar() {
         guard let doc else { return }
         let r = Censurar.buscar(buscado, en: doc), puestas = c.zonas
-        let nuevas = r.sorted { $0.key < $1.key }.flatMap { i, rects in rects.map { Marca(pagina: i, rect: $0, clase: .censura) } }.filter { !puestas.contains($0) }
+        let nuevas = r.sorted { $0.key < $1.key }.flatMap { i, rects in rects.map { Marca(pagina: i, rect: $0, clase: .censuraDeTexto) } }.filter { !puestas.contains($0) }
         c.aMano += nuevas
         nota = nuevas.isEmpty ? (r.isEmpty ? tr("No aparece en el texto. Si es un escaneado, márcalo a mano.") : tr("Ya estaba marcado.")) : tr("Zonas nuevas: \(nuevas.count). Páginas donde aparece: \(r.count).")
     }

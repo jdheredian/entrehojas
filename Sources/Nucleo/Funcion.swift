@@ -124,6 +124,8 @@ public struct Opciones: Codable, Equatable, Sendable {
     public var soloImagenesDentro = false
     public var hoja = TamanoHoja.comoImagen
     public var margenHoja = 0.0
+    /// Una hoja de cálculo más ancha que la página se reduce hasta que quepa.
+    public var ajustarAncho = true
     public var ocrEnTodas = false
     /// El idioma del documento. Decide qué cifra es "1.322" cuando el documento no alcanza para saberlo, y qué letras busca el OCR.
     public var idiomaDocumento = Idioma.deLaApp

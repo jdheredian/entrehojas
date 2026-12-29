@@ -75,7 +75,7 @@ public enum Ejecutor {
         case .imagenesAPdf: return try Imagenes.aPdf(urls, o, en: c, p)
         case .pdfAImagenes: return try Imagenes.dePdf(url, o, en: c, p)
         case .htmlAPdf: return try await Html.convertir(url, o, en: c)
-        case .officeAPdf: return try await ConExternos.office(url, en: c)
+        case .officeAPdf: return try await ConExternos.office(url, o, en: c)
         case .pdfAPdfA: return try await ConExternos.pdfA(url, o, en: c)
         case .pdfAMarkdown: return try await ConExternos.markdown(url, en: c)
         case .comprimir: return try Comprimir.comprimir(url, o, en: c, p)

@@ -69,11 +69,15 @@ public enum Externo: String, CaseIterable, Sendable {
         var e = ProcessInfo.processInfo.environment
         e["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
         p.environment = e.merging(entorno) { _, nuevo in nuevo }
+        let cancelado = Motor.Marca()
         let salida: Data = try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { c in
                 DispatchQueue.global().async {
+                    // La cancelación puede llegar antes de abrir el programa o mientras se abre.
+                    if cancelado.puesta { return c.resume(throwing: CancellationError()) }
                     do {
                         try p.run()
+                        if cancelado.puesta { p.terminate() }
                         let d = tubo.fileHandleForReading.readDataToEndOfFile()
                         p.waitUntilExit()
                         c.resume(returning: d)
@@ -83,6 +87,7 @@ public enum Externo: String, CaseIterable, Sendable {
                 }
             }
         } onCancel: {
+            cancelado.puesta = true
             if p.isRunning { p.terminate() }
         }
         try Task.checkCancellation()
@@ -140,26 +145,23 @@ enum ConExternos {
         }
     }
 
-    static func office(_ url: URL, en carpeta: URL?) async throws -> Resultado {
+    static func office(_ url: URL, _ o: Opciones, en carpeta: URL?) async throws -> Resultado {
         let soffice = try Externo.libreOffice.exigir(), nombre = url.lastPathComponent, datos = try Archivos.leer(url)
         // LibreOffice convierte un archivo sin contenido en una página en blanco.
         guard !datos.isEmpty else { throw ErrorPDF("\(nombre) está vacío.") }
         return try await Externo.conCarpeta { c in
-            let letras = c.appendingPathComponent("letras.conf")
+            let letras = c.appendingPathComponent("letras.conf"), hecho = c.appendingPathComponent("sale.pdf"), nota = c.appendingPathComponent("nota.txt")
             try Self.letras.write(to: letras, atomically: true, encoding: .utf8)
-            var orden = ["-env:UserInstallation=\(c.appendingPathComponent("perfil").absoluteString)", "--headless", "--convert-to", "pdf", "--outdir", c.path]
-            if url.pathExtension.lowercased() == "csv" { orden.append("--infilter=\(filtroCsv(datos))") }
             // Con un perfil propio funciona aunque LibreOffice esté abierto.
-            do {
-                _ = try await Externo.correr(soffice, orden + [url.path], entorno: ["FONTCONFIG_FILE": letras.path])
-            } catch let e as ErrorPDF where e.mensaje.contains("could not be loaded") {
-                throw ErrorPDF("LibreOffice no pudo abrir \(nombre). Puede estar dañado o tener contraseña.")
-            }
-            let hecho = c.appendingPathComponent(url.deletingPathExtension().lastPathComponent).appendingPathExtension("pdf")
+            let perfil = c.appendingPathComponent("perfil")
+            try MacroOffice.preparar(perfil, entra: url, sale: hecho, nota: nota, csv: url.pathExtension.lowercased() == "csv" ? formaCsv(datos) : nil, ajustar: o.ajustarAncho)
+            _ = try await Externo.correr(soffice, ["-env:UserInstallation=\(perfil.absoluteString)", "--headless", MacroOffice.orden], entorno: ["FONTCONFIG_FILE": letras.path])
+            let notas = (try? String(contentsOf: nota, encoding: .utf8)) ?? ""
+            guard !notas.contains("no abre") else { throw ErrorPDF("LibreOffice no pudo abrir \(nombre). Puede estar dañado o tener contraseña.") }
             guard FileManager.default.fileExists(atPath: hecho.path) else { throw ErrorPDF("LibreOffice no pudo convertir \(nombre).") }
             let salida = Archivos.salida(para: url, sufijo: "", en: carpeta)
             try Archivos.guardar(try Archivos.leer(hecho), en: salida)
-            return Resultado(archivos: [salida])
+            return Resultado(archivos: [salida], avisos: notas.contains("cambios") ? [tr("El PDF muestra los cambios sin aceptar, también lo borrado. Para quitarlos, acéptalos o recházalos en \(nombre) y convierte otra vez.")] : [])
         }
     }
 
@@ -186,7 +188,7 @@ enum ConExternos {
 
     /// Cómo leer un CSV: con qué signo separa, en qué codificación está y todas las columnas como texto, para que 450.000
     /// no se vuelva 450 según el idioma del Mac.
-    static func filtroCsv(_ datos: Data) -> String {
+    static func formaCsv(_ datos: Data) -> String {
         let signos = Array("\t;|,".utf8)
         var filas: [[Int]] = [], fila = [0, 0, 0, 0], comillas = false, vacia = true
         for b in datos {
@@ -208,7 +210,7 @@ enum ConExternos {
         // Los números son los que usa LibreOffice: 76 es UTF-8, 65535 es UTF-16 y 1 es la codificación de Windows.
         let utf16 = datos.starts(with: [0xFF, 0xFE]) || datos.starts(with: [0xFE, 0xFF])
         let codigo = utf16 ? 65535 : String(data: datos, encoding: .utf8) != nil ? 76 : 1
-        return "Text - txt - csv (StarCalc):\(signos[signo]),34,\(codigo),1," + (1...columnas).map { "\($0)/2" }.joined(separator: "/")
+        return "\(signos[signo]),34,\(codigo),1," + (1...columnas).map { "\($0)/2" }.joined(separator: "/")
     }
 
     static func markdown(_ url: URL, en carpeta: URL?) async throws -> Resultado {

@@ -9,7 +9,7 @@ struct FormularioOpciones: View {
     var enFlujo = false
 
     static func tiene(_ f: Funcion) -> Bool {
-        ![.unir, .reparar, .pdfAMarkdown, .officeAPdf].contains(f)
+        ![.unir, .reparar, .pdfAMarkdown].contains(f)
     }
 
     var body: some View {
@@ -23,6 +23,7 @@ struct FormularioOpciones: View {
             case .ocr: ocr
             case .imagenesAPdf: hojas(conImagen: true)
             case .htmlAPdf: hojas(conImagen: false)
+            case .officeAPdf: office
             case .pdfAImagenes: imagenes
             case .pdfAPdfA: pdfA
             case .proteger: proteger
@@ -48,6 +49,12 @@ struct FormularioOpciones: View {
 
     private func entero(_ v: Binding<Int>, _ unidad: String, _ rango: ClosedRange<Int>) -> some View {
         numero(Binding { Double(v.wrappedValue) } set: { v.wrappedValue = Int(max(Double(rango.lowerBound), min($0, Double(rango.upperBound)))) }, unidad, Double(rango.lowerBound)...Double(rango.upperBound))
+    }
+
+    private var office: some View {
+        Campo(nombre: tr("Hojas de Excel"), ayuda: tr("Una tabla más ancha que la página queda horizontal y se reduce hasta que quepa. Sin marcar, sale partida en varias páginas, como al imprimirla.")) {
+            Toggle("Ajustar al ancho de la página", isOn: $o.ajustarAncho)
+        }
     }
 
     @ViewBuilder private var dividir: some View {
