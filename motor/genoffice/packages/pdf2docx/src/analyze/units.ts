@@ -3,12 +3,14 @@
  * substrate for stream-table detection and XY-Cut column detection: both need
  * sub-line granularity because PDFium's content order can merge text of
  * side-by-side columns / table cells into one visual line.
+ *
+ * Archivo modificado para App PDF: conserva la marca de guion de final de renglón.
  */
 import type { Rect } from '../geometry'
 import { median, rectUnion } from '../geometry'
 import type { PdfChar } from '../ir'
 import type { RawLine } from './lines'
-import { isSpaceCode } from './lines'
+import { HYPHEN_MARKER, isSpaceCode } from './lines'
 import { groupIntoWords, isLetterSpacedLine, medianCharGap, spaceGapThreshold } from './words'
 
 /** a gap this many times the word-space threshold splits a line into units… */
@@ -93,6 +95,10 @@ export function splitIntoUnits(rawLines: readonly RawLine[]): LineUnit[] {
       current.push(c)
       lastVisible = c
     }
+    // la marca de guion no tiene tamaño, así que el orden por x la perdía y la
+    // palabra partida quedaba con un espacio en medio
+    const mark = raw.chars.find((c) => c.code === HYPHEN_MARKER)
+    if (mark && raw.endsWithHyphen) current.push(mark)
     if (current.length > 0) units.push(makeUnit(current, lineIndex))
   }
   return units

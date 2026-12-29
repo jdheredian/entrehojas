@@ -2,6 +2,10 @@
  * Extraction layer — the ONLY layer that talks to PDFium. Produces plain data
  * (chars, images, page geometry, quality flags) for the pure-geometry analysis
  * layer. No filesystem access; the initialized wasm module comes from the caller.
+ *
+ * Archivo modificado para App PDF: conserva la marca de guion de final de renglón,
+ * para que "se-gunda" no quede como "se gunda", y cambia las letras que no trae
+ * Office por la que mide lo mismo.
  */
 import { detectVectorRegions } from '../analyze/vector'
 import type { Rect } from '../geometry'
@@ -41,7 +45,7 @@ import {
   PDFACTION_URI,
   withAlloc,
 } from './pdfium'
-import { familyFromPsName, italicFromPsName, SUBSET_PREFIX, weightFromPsName } from './fontname'
+import { familyFromPsName, italicFromPsName, metricTwin, SUBSET_PREFIX, weightFromPsName } from './fontname'
 import type { PsNameWeight } from './fontname'
 import { encodeRgbaPng } from './png'
 
@@ -244,7 +248,7 @@ function readCharFontInfo(m: PdfiumModule, textPage: number, index: number): Fon
       // Subset fonts often carry the PS name even in their name table, so the
       // heuristic runs over GetFamilyName's answer too (space-containing real
       // family names pass through untouched).
-      const family = familyFromPsName(readFontFamilyName(m, textPage, index) || psName)
+      const family = metricTwin(familyFromPsName(readFontFamilyName(m, textPage, index) || psName))
       return { family, italic, nameWeight }
     })
   })
@@ -3049,7 +3053,7 @@ export function extractPage(
     // control-code chars on an otherwise-healthy page (one mojibake heading
     // on a valid CJK page) leave the stream AFTER the quality verdict — they
     // render as tofu in Word and shift every following span
-    if (!needsRender) chars = chars.filter((c) => c.isGenerated || !isControlCode(c.code))
+    if (!needsRender) chars = chars.filter((c) => c.isGenerated || c.isHyphen || !isControlCode(c.code))
 
     // cell-data mode never emits bitmaps, so producing bgRender would only
     // mute the content-lost guard below (a fully rotated page with a

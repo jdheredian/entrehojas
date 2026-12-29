@@ -149,6 +149,33 @@
     if (!r) throw new Error('Los datos comprimidos están dañados.')
     return new Buffer(r.buffer, r.byteOffset, r.byteLength)
   }
+  // El motor solo usa estas dos clases para medir partes de un ZIP que ya está en memoria.
+  g.DecompressionStream = class {
+    constructor(formato) { this.como = { 'deflate-raw': 'inflarCrudo', deflate: 'inflar', gzip: 'gzip' }[formato] }
+  }
+  g.ReadableStream = class {
+    constructor(fuente) { this.fuente = fuente }
+    bytes() {
+      const partes = []
+      let fin = false
+      while (!fin) this.fuente.pull({ enqueue: (b) => partes.push(b), close: () => { fin = true } })
+      return Buffer.concat(partes)
+    }
+    pipeThrough(t) {
+      return { getReader: () => {
+        let falta = true
+        return {
+          async read() {
+            const value = falta ? new Uint8Array(cambiar(t.como)(this.bytes())) : undefined
+            falta = false
+            return { done: value === undefined, value }
+          },
+          bytes: () => this.bytes(),
+          async cancel() { falta = false },
+        }
+      } }
+    }
+  }
   const unir = (...p) => {
     const r = []
     for (const x of p.join('/').split('/')) if (x === '..') r.pop(); else if (x && x !== '.') r.push(x)

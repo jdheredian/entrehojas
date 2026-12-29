@@ -2,6 +2,9 @@
  * lines → paragraph blocks + paragraph-format inference (alignment,
  * first-line indent). Median-based gap clustering follows pdftext; the
  * indent / short-line refinements follow pdf2docx's paragraph rules.
+ *
+ * Archivo modificado para App PDF: la distancia normal entre renglones se mide
+ * solo donde un renglón de verdad continúa en el siguiente (wrappedPitch).
  */
 import { approxEq, maxOf, median, minOf, rectCenterX, rectUnionAll } from '../geometry'
 import type { Line, TextBlock } from '../ir'
@@ -35,6 +38,14 @@ const ITEM_MAX_INDENT_EMS = 4
  * then spans the whole page and overlaps the tables between its lines.
  */
 const GAP_ABS_MAX_LINE_HEIGHTS = 2
+/**
+ * un salto mayor que esta vez la distancia normal entre renglones, después de un
+ * renglón que quedó corto, empieza otro párrafo
+ */
+const PITCH_BREAK_RATIO = 1.2
+const BULLET_START = /^[•◦▪▫‣∙●○■□◆◇]/u
+/** la distancia normal si ningún renglón continúa en otro, en tamaños de letra */
+const DEFAULT_PITCH_EMS = 1.45
 /** first-line indents between these bounds (in ems) start a new paragraph */
 const INDENT_MIN_EMS = 0.8
 const INDENT_MAX_EMS = 4
@@ -64,6 +75,30 @@ export function bodyContextOf(lines: readonly Line[]): BodyContext {
   }
 }
 
+/** true si la primera palabra de `cur` habría cabido al final de `prev` */
+const endsShort = (prev: Line, cur: Line, right: number): boolean =>
+  !prev.endsWithHyphen &&
+  right - prev.box.x1 >= firstWordWidthPt(cur) + HARD_BREAK_WORD_SLACK_EMS * lineFontSize(prev)
+
+/**
+ * La distancia normal entre renglones. La mediana de todos los espacios no sirve
+ * en un documento corto, donde hay tantos espacios entre párrafos como dentro de
+ * ellos, así que se mide solo después de renglones llenos.
+ */
+function wrappedPitch(lines: readonly Line[], right: number): number {
+  const pitches: number[] = []
+  for (let i = 1; i < lines.length; i++) {
+    const prev = lines[i - 1]!
+    const cur = lines[i]!
+    const pitch = prev.baseline - cur.baseline
+    const same = approxEq(lineFontSize(prev), lineFontSize(cur), 0.5)
+    if (same && pitch > 0 && pitch <= 2.5 * lineFontSize(cur) && !endsShort(prev, cur, right)) {
+      pitches.push(pitch)
+    }
+  }
+  return pitches.length > 0 ? median(pitches) : DEFAULT_PITCH_EMS * (median(lines.map(lineFontSize)) || 12)
+}
+
 /** true → `cur` starts a new paragraph */
 function isParagraphBreak(
   prev: Line,
@@ -71,9 +106,14 @@ function isParagraphBreak(
   medianGap: number,
   medianLineH: number,
   body: BodyContext,
+  pitch: number,
+  right: number,
 ): boolean {
   const fontSize = Math.max(lineFontSize(prev), lineFontSize(cur))
   const tol = 0.4 * fontSize
+
+  // el texto de una viñeta sigue debajo de ella o más adentro, nunca más a la izquierda
+  if (BULLET_START.test(lineText(prev)) && prev.box.x0 - cur.box.x0 > tol) return true
 
   // 0. display-type step: title and subtitle sizes never mix in a paragraph
   const smaller = Math.min(lineFontSize(prev), lineFontSize(cur))
@@ -87,6 +127,12 @@ function isParagraphBreak(
     GAP_ABS_MAX_LINE_HEIGHTS * medianLineH,
   )
   if (gap > allowed) return true
+  if (
+    prev.baseline - cur.baseline > PITCH_BREAK_RATIO * pitch &&
+    endsShort(prev, cur, right)
+  ) {
+    return true
+  }
 
   // verse lines (P21 C) stay in one block — the pinned break IS the layout;
   // the indent/short-line rules below would shred a stanza into fragments
@@ -533,13 +579,14 @@ export function groupIntoBlocks(
   }
   const medianGap = median(gaps)
   const medianLineH = median(lines.map((l) => l.box.y1 - l.box.y0)) || 12
+  const pitch = wrappedPitch(lines, wrapRight)
 
   const grouped: Line[][] = []
   let current: Line[] = [lines[0]!]
   for (let i = 1; i < lines.length; i++) {
     const prev = lines[i - 1]!
     const cur = lines[i]!
-    if (isParagraphBreak(prev, cur, medianGap, medianLineH, ctx)) {
+    if (isParagraphBreak(prev, cur, medianGap, medianLineH, ctx, pitch, wrapRight)) {
       grouped.push(current)
       current = []
     }

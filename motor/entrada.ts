@@ -21,7 +21,16 @@ let pdfium: Promise<PdfiumModule> | undefined
 
 function cargar(wasmBinary: ArrayBuffer): Promise<PdfiumModule> {
   pdfium ??= (async () => {
-    const envuelto = (await init({ wasmBinary } as never)) as unknown as { pdfium?: unknown }
+    const envuelto = (await init({
+      wasmBinary,
+      // JavaScriptCore termina las cargas en segundo plano en otro hilo, que aquí no se atiende. Se carga de una vez.
+      instantiateWasm(imports: WebAssembly.Imports, listo: (i: WebAssembly.Instance, m: WebAssembly.Module) => void) {
+        const modulo = new WebAssembly.Module(wasmBinary)
+        const instancia = new WebAssembly.Instance(modulo, imports)
+        listo(instancia, modulo)
+        return instancia.exports
+      },
+    } as never)) as unknown as { pdfium?: unknown }
     const m = (envuelto.pdfium ?? envuelto) as PdfiumModule & { _PDFiumExt_Init(): void }
     m._PDFiumExt_Init()
     return m

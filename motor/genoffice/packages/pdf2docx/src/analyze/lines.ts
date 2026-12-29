@@ -2,6 +2,8 @@
  * char → line grouping (pure geometry, ported from pdftext's aggregation
  * rules). Input chars arrive in PDFium content order, which is reading order
  * for the single-column documents P1 targets.
+ *
+ * Archivo modificado para App PDF: solo exporta la marca de guion.
  */
 import type { Rect } from '../geometry'
 import { median, rectArea, rectUnion, verticalOverlapRatio } from '../geometry'
@@ -21,7 +23,7 @@ const BASELINE_TOL_RATIO = 0.45
 /** chars whose origin regresses further than this (in ems) start a new line */
 const X_REGRESSION_EMS = 1.5
 /** PDFium's generated hyphenation marker code point (see pdftext) */
-const HYPHEN_MARKER = 0x02
+export const HYPHEN_MARKER = 0x02
 
 const isNewlineCode = (code: number): boolean => code === 0x0a || code === 0x0d
 export const isSpaceCode = (code: number): boolean =>

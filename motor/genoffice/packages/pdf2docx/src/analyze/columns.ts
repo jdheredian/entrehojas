@@ -10,6 +10,9 @@
  * Column count is free (1/2/3+), widths need not be equal. Reading order is
  * top → bottom inside a column; across columns LTR pages go left → right and
  * RTL-dominant sections right → left (first-strong, like P2 paragraphs).
+ *
+ * Archivo modificado para App PDF: agrega sectionOfColumns, que arma una sección
+ * con las columnas que ya reconoció gutters.ts.
  */
 import type { Interval, Rect } from '../geometry'
 import {
@@ -462,6 +465,23 @@ export function detectSections(
   if (footer.length > 0) sections.push(buildSectionSingle(footer))
   sections.sort((a, b) => b.box.y1 - a.box.y1)
   return sections
+}
+
+/** una sección con sus columnas ya repartidas */
+export function sectionOfColumns(
+  columns: readonly SectionElement[][],
+  gutters: readonly Interval[],
+): LayoutSection {
+  const elements = columns.flat()
+  return {
+    box: rectUnionAll(elements.map((e) => e.box)),
+    columns: columns.map((els) => ({
+      box: rectUnionAll(els.map((e) => e.box)),
+      elements: [...els].sort(byReadingOrder),
+    })),
+    gutters: [...gutters],
+    dir: sectionDir(elements),
+  }
 }
 
 function buildSectionSingle(elements: SectionElement[]): LayoutSection {

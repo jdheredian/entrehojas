@@ -22,7 +22,7 @@ const r = await build({
   legalComments: 'eof',
   charset: 'utf8',
   metafile: true,
-  banner: { js: readFileSync(`${aqui}base.js`, 'utf8') },
+  banner: { js: `${readFileSync(`${aqui}base.js`, 'utf8')};` },
   // El código apagado que carga módulos con import.meta no se usa dentro de la app.
   define: { 'import.meta.url': '"file:///motor.js"' },
   plugins: [{

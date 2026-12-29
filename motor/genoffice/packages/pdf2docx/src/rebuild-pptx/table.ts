@@ -3,15 +3,25 @@
  * row-major cells with gridSpan / vMerge placeholders) maps 1:1 onto
  * buildTableGridXml's model; the only derived data is per-row heights (from
  * cell boxes) and rowSpan counts (from vMerge continue chains).
+ *
+ * Archivo modificado para App PDF: cada celda deja un margen para que una letra
+ * un poco más ancha que la original no parta las cifras en dos renglones.
  */
 import type { Rect } from '../geometry'
-import { rectUnion } from '../geometry'
+import { maxOf, rectUnion, rectWidth } from '../geometry'
 import type { TableBlock, TableCellBlock } from '../ir'
 import type { NewTableCellSpec, NewTableGridOptions } from '../../../pptx-engine/src/insert'
 import { textBlockParagraph } from './text'
 
 /** lattice border weight (pt): the IR keeps no per-table stroke width */
 const LATTICE_BORDER_PT = 0.75
+
+/** holgura de una celda: esta parte del ancho del texto, y al menos estos puntos */
+const CELL_SLACK_RATIO = 0.12
+const CELL_SLACK_MIN_PT = 4
+/** con un margen de cero algunos visores ponen el suyo, que es más ancho */
+const CELL_MARGIN_PT = 1
+const slackOf = (ink: Rect): number => Math.max(CELL_SLACK_MIN_PT, CELL_SLACK_RATIO * rectWidth(ink))
 
 export interface PageMapper {
   /** pt rect (PDF y-up) → EMU rect (slide top-left) */
@@ -90,10 +100,18 @@ function cellSpec(
     // vertical margins stay 0 when an anchor already places the content
     const ink = cell.blocks.map((b) => b.box).reduce(rectUnion)
     const vAnchored = spec.anchor !== undefined
+    // la holgura sale del lado contrario al que se alinea el texto. Una celda de
+    // un solo renglón puede usar todo el ancho, porque no tiene cortes que cuidar
+    const align = cell.blocks[0]!.align
+    const left = Math.max(0, ink.x0 - cell.box.x0)
+    const right = Math.max(0, cell.box.x1 - ink.x1)
+    const single = cell.blocks.length === 1 && cell.blocks[0]!.lines.length === 1
+    const slack = single ? Infinity : slackOf(ink)
+    const both = align === 'center' ? Math.min(left, right, slack / 2) : 0
     spec.marginsEmu = {
-      l: m.len(Math.max(0, ink.x0 - cell.box.x0)),
+      l: m.len(align === 'right' ? Math.max(Math.min(left, CELL_MARGIN_PT), left - slack) : left - both),
       t: vAnchored ? 0 : m.len(Math.max(0, cell.box.y1 - ink.y1)),
-      r: m.len(Math.max(0, cell.box.x1 - ink.x1)),
+      r: m.len(align === 'right' ? right : align === 'center' ? right - both : Math.max(Math.min(right, CELL_MARGIN_PT), right - slack)),
       b: vAnchored ? 0 : m.len(Math.max(0, ink.y0 - cell.box.y0)),
     }
   } else {
@@ -109,9 +127,24 @@ export function tableGridOptions(block: TableBlock, m: PageMapper): NewTableGrid
     const starts = colStarts(row)
     return row.flatMap((cell, i) => cellSpec(block, r, cell, starts[i]!, m))
   })
+  // una tabla sin bordes empieza y termina justo donde su texto, así que la
+  // primera y la última columna crecen hacia afuera para dejar la holgura
+  const offset = m.rect(block.box)
+  const widths = [...block.colWidthsPt]
+  if (block.confidence !== undefined) {
+    const pad = m.len(CELL_SLACK_MIN_PT)
+    widths[0]! += CELL_SLACK_MIN_PT
+    offset.x -= pad
+    offset.cx += pad
+    for (const row of cells) if (row[0]!.marginsEmu) row[0]!.marginsEmu.l += pad
+    widths[widths.length - 1]! += maxOf(block.rows.map((row) => {
+      const last = row[row.length - 1]!
+      return last.blocks.length === 0 ? 0 : slackOf(last.blocks.map((b) => b.box).reduce(rectUnion))
+    }))
+  }
   const opts: NewTableGridOptions = {
-    offset: m.rect(block.box),
-    colWidthsEmu: block.colWidthsPt.map((w) => m.len(w)),
+    offset,
+    colWidthsEmu: widths.map((w) => m.len(w)),
     rowHeightsEmu: rowHeightsPt(block).map((h) => m.len(h)),
     cells,
   }

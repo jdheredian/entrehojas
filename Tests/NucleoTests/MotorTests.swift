@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 @testable import Nucleo
 import Testing
@@ -50,5 +51,91 @@ import Testing
             "Páginas que quedaron como imagen porque su diseño no se podía reconstruir bien: 3, 4, 5.",
         ])
         #expect(AOffice.avisos([p(1, "scanned"), p(2, "scanned")], .xlsx) == ["Páginas que no se pudieron pasar a celdas porque no se reconoció su texto: 1, 2."])
+    }
+}
+
+/// Convierte los documentos de Tests/Muestras con el conversor empacado.
+@Suite(.serialized, .enabled(if: Motor.incluido)) struct ConversorTests {
+    static func muestra(_ n: String) -> URL { URL(fileURLWithPath: #filePath).appendingPathComponent("../../Muestras/\(n).pdf").standardizedFileURL }
+
+    @Test(arguments: ["factura", "dos_columnas", "contrato"], [Funcion.pdfAWord, .pdfAExcel, .pdfAPowerPoint])
+    func convertir(nombre: String, funcion: Funcion) async throws {
+        let t = try Taller("\(nombre)-\(funcion.rawValue)"), t0 = Date()
+        let r = try await Ejecutor.correr(funcion, [Self.muestra(nombre)], Opciones(), en: t.carpeta)
+        print("TIEMPO: \(nombre) \(funcion.rawValue) \(Int(Date().timeIntervalSince(t0) * 1000)) ms \(r.avisos)")
+        #expect(r.avisos.isEmpty)
+        #expect(try Data(contentsOf: r.archivos[0]).starts(with: Data("PK".utf8)))
+    }
+
+    /// Las celdas de cada tabla de un Word, fila por fila.
+    private func tablas(_ docx: URL) async throws -> [[[String]]] {
+        try await parte(docx, "word/document.xml").trozos("w:tbl").map { $0.trozos("w:tr").map { $0.trozos("w:tc").map(\.textoXML) } }
+    }
+
+    private func parte(_ archivo: URL, _ nombre: String) async throws -> String {
+        try await Externo.correr(URL(fileURLWithPath: "/usr/bin/unzip"), ["-p", archivo.path, nombre])
+    }
+
+    private func convertida(_ url: URL, _ f: Funcion, _ t: Taller) async throws -> URL {
+        try await Ejecutor.correr(f, [url], Opciones(), en: t.carpeta).archivos[0]
+    }
+
+    @Test func tablasSinBordes() async throws {
+        let t = try Taller("tablas")
+        #expect(try await tablas(convertida(Self.muestra("dos_columnas"), .pdfAWord, t)) == [[
+            ["Ciudad", "Octubre", "Noviembre"], ["Pasto", "412.300", "418.900"], ["Ibagué", "398.750", "405.120"], ["Neiva", "401.480", "409.660"],
+        ]])
+        #expect(try await tablas(convertida(Self.muestra("contrato"), .pdfAWord, t)) == [[
+            ["Producto", "Fecha", "Valor"], ["Diseño de la encuesta", "15 de enero", "$4.500.000"], ["Manual de campo", "28 de febrero", "$3.250.000"],
+        ]])
+    }
+
+    @Test func parrafosListasYGuiones() async throws {
+        let t = try Taller("parrafos")
+        let columnas = try await parte(convertida(Self.muestra("dos_columnas"), .pdfAWord, t), "word/document.xml")
+        let parrafos = columnas.trozos("w:p").map(\.textoXML)
+        #expect(columnas.contains("w:num=\"2\""))
+        #expect(parrafos.contains { $0.hasPrefix("Los precios de los alimentos subieron en noviembre por segunda vez en el año.") && $0.hasSuffix("en estos productos.") })
+        #expect(parrafos.contains("La siguiente tabla compara la canasta básica en tres ciudades."))
+        let contrato = try await parte(convertida(Self.muestra("contrato"), .pdfAWord, t), "word/document.xml").trozos("w:p")
+        let items = contrato.filter { $0.contains("<w:numPr>") }.map(\.textoXML)
+        #expect(items == [
+            "La contratista entrega el diseño de la encuesta y el manual de campo.", "La contratante entrega la muestra de hogares antes del inicio del trabajo.",
+            "El contrato dura tres meses desde la firma.", "guardar en reserva los datos de los hogares,", "informar cada semana el avance del trabajo.",
+        ])
+        #expect(contrato.map(\.textoXML).contains("Contrato de prestación de servicios"))
+    }
+
+    @Test func cifrasDeLaFactura() async throws {
+        let t = try Taller("cifras")
+        let hoja = try await parte(convertida(Self.muestra("factura"), .pdfAExcel, t), "xl/worksheets/sheet1.xml")
+        let filas = hoja.trozos("row").map { $0.trozos("c").filter { !$0.contains("t=\"") }.compactMap { $0.trozos("v").first.map(\.textoXML) }.compactMap(Double.init) }.filter { !$0.isEmpty }
+        #expect(filas == [[1, 450_000, 450_000], [12, 38000, 456_000], [250, 900, 225_000], [50, 7200, 360_000], [1_491_000]])
+    }
+
+    /// Un escaneado no trae texto: el conversor lo lee con Vision.
+    @Test func escaneado() async throws {
+        let t = try Taller("escaneado")
+        let pagina = try #require(CGPDFDocument(Self.muestra("factura") as CFURL)?.page(at: 1)), k = 200 / 72.0
+        let ctx = try #require(CGContext(data: nil, width: 1654, height: 2339, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0))
+        ctx.setFillColor(gray: 1, alpha: 1); ctx.fill(CGRect(x: 0, y: 0, width: ctx.width, height: ctx.height))
+        ctx.scaleBy(x: k, y: k); ctx.drawPDFPage(pagina)
+        let foto = try #require(ctx.makeImage())
+        let r = try await Ejecutor.correr(.pdfAWord, [t.pdf("escaneado", [{ $0.draw(foto, in: CGRect(x: 0, y: 0, width: 595, height: 842)) }])], Opciones(), en: t.carpeta)
+        #expect(r.avisos == ["Páginas escaneadas con texto que hay que revisar contra el original: 1."])
+        let texto = try await parte(r.archivos[0], "word/document.xml").textoXML
+        for esperado in ["Factura de venta 0042", "Impresión de formularios", "1.491.000"] { #expect(texto.contains(esperado), "\(texto)") }
+    }
+}
+
+private extension String {
+    /// Los elementos con esa etiqueta, sin los que van dentro de otro igual.
+    func trozos(_ etiqueta: String) -> [String] {
+        matches(of: try! Regex("(?s)<\(etiqueta)(?: [^>]*[^/])?>.*?</\(etiqueta)>")).map { String(self[$0.range]) }
+    }
+
+    var textoXML: String {
+        replacingOccurrences(of: "<w:br/>", with: " ").replacingOccurrences(of: "<[^>]*>", with: "", options: .regularExpression)
+            .replacingOccurrences(of: "&amp;", with: "&")
     }
 }

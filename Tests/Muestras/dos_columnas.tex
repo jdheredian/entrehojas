@@ -1,0 +1,34 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[T1]{fontenc}\usepackage[utf8]{inputenc}\usepackage[letterpaper,margin=2cm]{geometry}\usepackage{tgtermes,booktabs,tikz,caption}
+\usepackage[spanish,es-tabla]{babel}\pagestyle{empty}
+\begin{document}
+\twocolumn[{\centering\Large\bfseries Boletín de precios de noviembre\par\vspace{1em}}]
+\section*{Qué pasó en el mes}
+Los precios de los alimentos subieron en noviembre por segunda vez en el año. El aumento se concentró en las hortalizas, que dependen de las lluvias, y en los lácteos, cuyo costo sube con el del alimento para el ganado. Los hogares de menores ingresos gastan una parte mayor de su presupuesto en estos productos.
+
+El precio del transporte no cambió. Las tarifas urbanas se revisan en enero y los combustibles se mantuvieron estables durante todo el trimestre, según los datos de las seis ciudades de la muestra.
+\section*{Precios por ciudad}
+La siguiente tabla compara la canasta básica en tres ciudades.
+
+\medskip\noindent
+\begin{tabular}{lrr}
+\textbf{Ciudad} & \textbf{Octubre} & \textbf{Noviembre}\\\midrule
+Pasto & 412.300 & 418.900\\
+Ibagué & 398.750 & 405.120\\
+Neiva & 401.480 & 409.660\\
+\end{tabular}
+
+\medskip
+En las tres ciudades el aumento fue menor que el del año anterior. La diferencia entre la ciudad más cara y la más barata se redujo por tercer mes seguido.
+\newpage
+\section*{Evolución}
+\begin{center}\begin{tikzpicture}[x=.55cm,y=.035cm]
+\foreach \x/\y in {0/52,1/58,2/55,3/63,4/70,5/68,6/75,7/82}{\fill[gray!65] (\x,0) rectangle (\x+.7,\y);}
+\draw (-.2,0)--(8,0);\end{tikzpicture}
+\captionof{figure}{Índice de precios de alimentos}\end{center}
+La figura muestra el índice desde abril. El nivel de noviembre es el más alto de la serie, aunque el ritmo de crecimiento bajó frente a septiembre.
+
+La medición usa los precios que reportan las plazas de mercado cada semana. Cuando una plaza no reporta, el dato se reemplaza por el promedio de las demás plazas de la misma ciudad.
+\section*{Qué sigue}
+El próximo boletín incluirá los precios de diciembre y una revisión de los pesos de la canasta. La revisión toma los gastos de la encuesta de hogares más reciente.
+\end{document}

@@ -4,6 +4,8 @@
  * rFonts as-is, Word/LibreOffice cannot resolve it and substitute a different
  * face, shifting every metric. FPDFFont_GetFamilyName is preferred; this
  * mapping is the fallback when the descriptor has no family entry.
+ *
+ * Archivo modificado para App PDF: agrega METRIC_TWINS.
  */
 
 /** `ABCDEF+` subset tag PDF producers prepend to embedded font names */
@@ -23,6 +25,23 @@ const FOUNDRY_TAG = /^(MT|PS|PSMT)$/
  * mangles real family names more often than it helps.
  */
 const splitCamel = (s: string): string => s.replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+
+/**
+ * Letras que casi nadie tiene instaladas y la de Office que mide lo mismo. Sin
+ * esto Word pone otra más ancha o más angosta y los renglones cambian.
+ */
+const METRIC_TWINS: Array<[RegExp, string]> = [
+  [/^(tex ?gyre ?termes|nimbus ?rom|liberation ?serif|tinos|times ?lt|times$)/i, 'Times New Roman'],
+  [/^(tex ?gyre ?heros|nimbus ?san|liberation ?sans(?! ?narrow)|arimo)/i, 'Arial'],
+  [/^(tex ?gyre ?cursor|nimbus ?mon|liberation ?mono|cousine)/i, 'Courier New'],
+  [/^(tex ?gyre ?pagella|ur ?w?palladio)/i, 'Palatino Linotype'],
+  [/^carlito/i, 'Calibri'],
+  [/^caladea/i, 'Cambria'],
+]
+
+/** la letra de Office que mide lo mismo, o la misma si no hay una conocida */
+export const metricTwin = (family: string): string =>
+  METRIC_TWINS.find(([re]) => re.test(family))?.[1] ?? family
 
 /** brand words that are camelCase INSIDE the real family name — re-join after splitting */
 const COMPOUND_FIXUPS: Array<[RegExp, string]> = [[/\bPing Fang\b/g, 'PingFang']]

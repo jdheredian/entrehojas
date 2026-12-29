@@ -6,6 +6,11 @@
  *
  * Plain pages (one section, one column, no stream tables, no floats) go
  * through the exact P1/P2 assembly path so their output stays byte-stable.
+ *
+ * Archivo modificado para App PDF: antes de buscar renglones y tablas se
+ * reconocen las columnas de texto (gutters.ts), y cada columna se analiza aparte.
+ * También recupera las viñetas dibujadas (bullets.ts) y la alineación de las
+ * columnas de cada tabla (column-align.ts).
  */
 import type { ExtractedPage } from '../extract'
 import type { Rect } from '../geometry'
@@ -32,11 +37,14 @@ import {
 import { isFlowOnlyWarning, pageConfidence } from './confidence'
 import { applyDecorBorders } from './decor'
 import type { LayoutSection, SectionElement } from './columns'
-import { detectSections, mergeTwinSections } from './columns'
+import { restoreDrawnBullets } from './bullets'
+import { alignTableColumns } from './column-align'
+import { detectSections, mergeTwinSections, sectionOfColumns } from './columns'
 import { classifyFloatImages, suppressTextShadowImages } from './floats'
 import { detectFootnotes } from './footnotes'
 import { extractEmptyFrames } from './frames'
 import { detectFormTables } from './form'
+import { detectColumnZones, groupsOutsideZones, splitByZone, splitByZones } from './gutters'
 import { clusterCombiningMarks, groupIntoLines } from './lines'
 import { detectListBlocks, type ListSeq } from './lists'
 import { mergeSideBySidePanels } from './panels'
@@ -215,6 +223,9 @@ const COL_SEP_MIN_SECTION_COVER = 0.6
 /** the most an evidence-free borderless candidate can score (0.3 base + 0.25
  * rows + 0.15 alignment); absolute layout keeps only tables scoring ABOVE it */
 const ABSOLUTE_STREAM_EVIDENCE_FREE_MAX = 0.7
+
+/** una imagen que cubre más de esta parte de la página es un fondo y no separa columnas */
+const BACKDROP_IMAGE_SHARE = 0.6
 
 /** images smaller than this in BOTH dimensions are decor fragments, not content */
 const MICRO_IMAGE_MAX_PT = 2.5
@@ -520,6 +531,8 @@ export function analyzePage(extracted: ExtractedPage, opts: AnalyzeOptions = {})
   const shapes = normalizeShapes(extracted.paths, {
     roundedRectEdges: extracted.cellData === true,
   })
+  // en Excel una viñeta sobra: ensuciaría la celda
+  if (!extracted.cellData) restoreDrawnBullets(extracted.chars, shapes)
   base.shapes = shapes
 
   // a fill covering ~the whole page is the page wash, not content — record it
@@ -667,44 +680,55 @@ export function analyzePage(extracted: ExtractedPage, opts: AnalyzeOptions = {})
 
   // P3 layout passes work on line units (visual lines split at column gaps)
   const prepped = clusterCombiningMarks(normalizeArabicForms(remainingChars))
-  const rawLines = groupIntoLines(prepped)
-  const units = splitIntoUnits(rawLines)
-  // checkbox form rows (P6) — checked before the stream pass: their single
-  // checkbox-led rows are exactly what the stream detector rejects by design
+  // las columnas de texto se reconocen antes que los renglones y las tablas,
+  // para que nada se arme con pedazos de dos columnas vecinas
   const latticeBoxes = latticeTables.map((t) => t.box)
-  const { tables: formTables, remainingUnits: unitsAfterForms } = detectFormTables(
-    units,
-    shapes,
-    latticeBoxes,
-  )
-  // leaderless TOC rows (P6) — before the stream pass, whose aligned-columns
-  // heuristics would otherwise read a contents page as a table
-  const { blocks: tocRowBlocks, remainingUnits: unitsAfterToc } = detectTocRows(unitsAfterForms)
-  // rule-separated side-by-side zones (P22 A) — before the stream pass so a
-  // court caption's two stacks never dissolve into interleaved rows
-  const {
-    tables: zoneTables,
-    remainingUnits: unitsAfterZones,
-    consumedStrokes: zoneStrokes,
-  } = detectRuleSeparatedZones(
-    unitsAfterToc,
-    shapes,
-    [...latticeBoxes, ...formTables.map((t) => t.box)],
-    { pageWidthPt: extracted.widthPt, pageHeightPt: extracted.heightPt },
-  )
-  const stream = detectStreamTables(
-    unitsAfterZones,
-    shapes,
-    [...latticeBoxes, ...formTables.map((t) => t.box), ...zoneTables.map((t) => t.box)],
-    // slides place a data table BESIDE prose absolutely — their interleaved
-    // rows need the vast-valley region pass (P16 E)
-    {
-      slideRegions: extracted.widthPt > extracted.heightPt,
-      relaxKeyValue: extracted.cellData === true,
-    },
-  )
-  let streamTables = stream.tables
-  let remainingUnits = stream.remainingUnits
+  const pageArea = extracted.widthPt * extracted.heightPt
+  const columnZones =
+    extracted.widthPt > extracted.heightPt
+      ? []
+      : detectColumnZones(prepped, [
+          ...latticeBoxes,
+          ...extracted.images.map((i) => i.box).filter((b) => rectArea(b) < BACKDROP_IMAGE_SHARE * pageArea),
+        ])
+  const regions = splitByZones(prepped, columnZones).map((chars) => {
+    const rawLines = groupIntoLines(chars)
+    const units = splitIntoUnits(rawLines)
+    // checkbox form rows (P6) — checked before the stream pass: their single
+    // checkbox-led rows are exactly what the stream detector rejects by design
+    const forms = detectFormTables(units, shapes, latticeBoxes)
+    // leaderless TOC rows (P6) — before the stream pass, whose aligned-columns
+    // heuristics would otherwise read a contents page as a table
+    const toc = detectTocRows(forms.remainingUnits)
+    // rule-separated side-by-side zones (P22 A) — before the stream pass so a
+    // court caption's two stacks never dissolve into interleaved rows
+    const zones = detectRuleSeparatedZones(
+      toc.remainingUnits,
+      shapes,
+      [...latticeBoxes, ...forms.tables.map((t) => t.box)],
+      { pageWidthPt: extracted.widthPt, pageHeightPt: extracted.heightPt },
+    )
+    const stream = detectStreamTables(
+      zones.remainingUnits,
+      shapes,
+      [...latticeBoxes, ...forms.tables.map((t) => t.box), ...zones.tables.map((t) => t.box)],
+      // slides place a data table BESIDE prose absolutely — their interleaved
+      // rows need the vast-valley region pass (P16 E)
+      {
+        slideRegions: extracted.widthPt > extracted.heightPt,
+        relaxKeyValue: extracted.cellData === true,
+      },
+    )
+    return { rawLines, forms, toc, zones, stream }
+  })
+  const rawLines = regions.flatMap((r) => r.rawLines)
+  const formTables = regions.flatMap((r) => r.forms.tables)
+  const tocRowBlocks = regions.flatMap((r) => r.toc.blocks)
+  const zoneTables = regions.flatMap((r) => r.zones.tables)
+  const zoneStrokes = new Set(regions.flatMap((r) => [...r.zones.consumedStrokes]))
+  const unitsAfterZones = regions.flatMap((r) => r.zones.remainingUnits)
+  let streamTables = regions.flatMap((r) => r.stream.tables)
+  let remainingUnits = regions.flatMap((r) => r.stream.remainingUnits)
   // absolute layout: a borderless candidate backed by neither rulings nor
   // banding is far likelier a grid of labels than a table. Positioned text
   // boxes reproduce it faithfully; a wrong table grid wrecks the slide — every
@@ -765,6 +789,7 @@ export function analyzePage(extracted: ExtractedPage, opts: AnalyzeOptions = {})
   // detectors so their exclusion zones keep the original panel boxes
   const { tables: panelTables, notes: panelNotes } = mergeSideBySidePanels(latticeTables)
   const tables = [...panelTables, ...formTables, ...zoneTables, ...streamTables]
+  for (const table of tables) alignTableColumns(table)
 
   // cell-text overlay images (P29): some generators paint a cell's text a
   // second time as a small raster pinned over the cell — the flow table then
@@ -852,7 +877,13 @@ export function analyzePage(extracted: ExtractedPage, opts: AnalyzeOptions = {})
       },
     ]
   } else {
-    layout = detectSections(elements, extracted.heightPt, extracted.widthPt)
+    // cada zona de columnas ya es una sección; lo demás se reparte como antes
+    layout = [
+      ...columnZones.map((z) => sectionOfColumns(splitByZone(elements, z), z.gutters)),
+      ...groupsOutsideZones(elements, columnZones).flatMap((group) =>
+        detectSections(group, extracted.heightPt, extracted.widthPt),
+      ),
+    ].sort((a, b) => b.box.y1 - a.box.y1)
     // torn multi-column runs re-join on portrait flow pages (P22 D);
     // landscape/slide sections place content absolutely and stay apart
     if (extracted.widthPt < extracted.heightPt) layout = mergeTwinSections(layout)

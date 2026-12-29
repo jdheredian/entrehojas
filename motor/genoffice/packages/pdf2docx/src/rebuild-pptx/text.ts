@@ -6,6 +6,9 @@
  * measured width spilled every second line onto the next (Canva/Gamma decks
  * doubled their bullet lists). The measured line pitch rides as exact line
  * spacing so the box's vertical rhythm matches the source page.
+ *
+ * Archivo modificado para App PDF: un renglón que termina en palabra partida
+ * conserva su guion, porque aquí cada renglón se queda donde estaba.
  */
 import { rectHeight } from '../geometry'
 import type { Span, TextBlock } from '../ir'
@@ -72,6 +75,7 @@ export function blockRuns(block: TextBlock, scale = 1, opts: TextBlockOptions = 
       const lastSpan = prevLine.spans[prevLine.spans.length - 1]
       const nextSpan = line.spans[0]
       if (hardBreaks || line.hardBreakBefore) {
+        if (last && prevLine.endsWithHyphen && !TRAILING_HYPHEN.test(last.text)) last.text += '-'
         if (last) last.text += '\n'
         else runs.push({ text: '\n' })
       } else if (prevLine.endsWithHyphen && last) {

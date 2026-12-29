@@ -187,6 +187,7 @@ public final class Motor: @unchecked Sendable {
             case "comprimir": Filtros.desinflar(d, nivel: 6)
             case "inflar": Filtros.inflar(d)
             case "inflarCrudo": Filtros.inflarCrudo(d)
+            case "gzip": Filtros.inflarGzip(d)
             default: Self.brotli(d)
             }
             guard let r, maximo < 0 || r.count <= maximo else { return JSValue(nullIn: c) }

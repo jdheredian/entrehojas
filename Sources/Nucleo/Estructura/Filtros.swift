@@ -14,6 +14,8 @@ enum Filtros {
     /// Sin el encabezado zlib, como van los datos dentro de un ZIP.
     static func inflarCrudo(_ d: Data) -> Data? { inflar(d, ventana: -15) }
 
+    static func inflarGzip(_ d: Data) -> Data? { inflar(d, ventana: 31) }
+
     private static func inflar(_ d: Data, ventana: Int32) -> Data? {
         var z = z_stream()
         guard inflateInit2_(&z, ventana, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size)) == Z_OK else { return nil }
