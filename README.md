@@ -26,7 +26,7 @@ La app está en español y en inglés. El idioma se cambia en Ajustes y también
 
 Hace falta un Mac con chip M1 o posterior y macOS 26.
 
-1. Baja el archivo `Entrehojas-0.1.1.zip` de la página de [versiones](https://github.com/jdheredian/entrehojas/releases) y ábrelo.
+1. Baja el archivo `Entrehojas-0.1.2.zip` de la página de [versiones](https://github.com/jdheredian/entrehojas/releases) y ábrelo.
 2. Pasa Entrehojas a la carpeta Aplicaciones y ábrela. macOS la bloquea la primera vez, porque la app no tiene la firma de pago de Apple.
 3. Abre Ajustes del Sistema, entra a Privacidad y seguridad, baja hasta el aviso sobre Entrehojas y escoge Abrir de todos modos.
 
@@ -125,7 +125,7 @@ It merges, splits, organizes, crops, numbers and watermarks pages. It edits text
 
 You need a Mac with an M1 chip or later and macOS 26.
 
-1. Download `Entrehojas-0.1.1.zip` from the [releases page](https://github.com/jdheredian/entrehojas/releases) and open it.
+1. Download `Entrehojas-0.1.2.zip` from the [releases page](https://github.com/jdheredian/entrehojas/releases) and open it.
 2. Move Entrehojas to Applications and open it. macOS blocks it the first time, because the app does not have Apple's paid signature.
 3. Open System Settings, go to Privacy & Security, scroll down to the notice about Entrehojas and choose Open Anyway.
 
