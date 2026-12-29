@@ -106,7 +106,9 @@ npm run empacar
 | JavaScriptCore | Correr el conversor dentro de la app |
 | [GenOffice](https://github.com/genspark-ai/genoffice) y PDFium | El conversor de PDF a Word, Excel y PowerPoint. Los archivos que cambiaron lo dicen en su encabezado |
 
-Las licencias de lo que va dentro de la app están en [Recursos/Licencias.txt](Recursos/Licencias.txt) y en el menú Ayuda.
+## Licencia
+
+El código de App PDF tiene licencia [MIT](LICENSE). La carpeta `motor/genoffice` viene de GenOffice y conserva su [licencia Apache 2.0](motor/genoffice/LICENSE). Las licencias de todo lo que va dentro de la app están en [Recursos/Licencias.txt](Recursos/Licencias.txt) y en el menú Ayuda.
 
 ## English
 
@@ -133,3 +135,7 @@ git clone https://github.com/jdheredian/app-pdf.git
 cd app-pdf
 bash scripts/construir.sh --instalar
 ```
+
+### License
+
+App PDF is released under the [MIT license](LICENSE). The code in `motor/genoffice` comes from GenOffice and keeps its [Apache 2.0 license](motor/genoffice/LICENSE).

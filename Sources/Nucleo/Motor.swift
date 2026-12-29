@@ -18,8 +18,8 @@ public final class Motor: @unchecked Sendable {
     static let carpeta: URL = {
         let dentro = Bundle.main.resourceURL?.appendingPathComponent("Motor")
         if let dentro, FileManager.default.fileExists(atPath: dentro.path) { return dentro }
-        // En las pruebas no hay app armada y se usa la carpeta del proyecto.
-        return URL(fileURLWithPath: #filePath).appendingPathComponent("../../../Recursos/Motor").standardizedFileURL
+        // En las pruebas no hay app armada y se usa la carpeta del proyecto, que es donde corren.
+        return URL(fileURLWithPath: "Recursos/Motor")
     }()
     public static var incluido: Bool {
         ["motor.js", "pdfium.wasm"].allSatisfy { FileManager.default.fileExists(atPath: carpeta.appendingPathComponent($0).path) }

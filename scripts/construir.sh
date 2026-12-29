@@ -18,6 +18,9 @@ if [[ -d Recursos/Motor ]]; then cp -R Recursos/Motor "$app/Contents/Resources/M
 cp Recursos/Info.plist "$app/Contents/Info.plist"
 cp Recursos/Licencias.txt "$app/Contents/Resources/"
 
+# Quita los datos de depuración, que guardan la ruta de cada archivo en este computador.
+if [[ "$modo" == release ]]; then strip -S "$app/Contents/MacOS/AppPDF"; fi
+
 # Firma local, con las mismas restricciones que exige Apple para distribuir. No necesita cuenta de desarrollador.
 codesign --force --sign - --options runtime --entitlements Recursos/permisos.plist "$app"
 codesign --verify --strict "$app"
@@ -27,6 +30,8 @@ if [[ "${1:-}" == "--instalar" ]]; then
     cp -R "$app" /Applications/
     echo "Quedó en /Applications/App PDF.app"
 elif [[ "${1:-}" == "--zip" ]]; then
+    # Lo que se reparte no puede llevar rutas de este computador, que muestran el nombre del usuario.
+    if grep -rqaF "$HOME/" "$app"; then echo "El programa trae rutas de $HOME"; exit 1; fi
     zip="build/App-PDF-$(plutil -extract CFBundleShortVersionString raw Recursos/Info.plist).zip"
     rm -f "$zip"
     ditto -c -k --keepParent "$app" "$zip"
