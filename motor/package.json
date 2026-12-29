@@ -1,8 +1,8 @@
 {
-  "name": "motor-app-pdf",
+  "name": "motor-entrehojas",
   "private": true,
   "type": "module",
-  "description": "Conversor de GenOffice empaquetado para App PDF",
+  "description": "Conversor de GenOffice empaquetado para Entrehojas",
   "scripts": {
     "empacar": "node empacar.mjs",
     "probar": "node --test pruebas/*.test.ts"

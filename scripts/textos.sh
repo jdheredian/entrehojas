@@ -5,8 +5,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 d="$PWD/.build/textos"
-rm -rf "$d"; mkdir -p "$d/Nucleo" "$d/AppPDF"
-swift build --product AppPDF > "$d/salida.txt" || { cat "$d/salida.txt"; exit 1; }
+rm -rf "$d"; mkdir -p "$d/Nucleo" "$d/Entrehojas"
+swift build --product Entrehojas > "$d/salida.txt" || { cat "$d/salida.txt"; exit 1; }
 modulos="$(swift build --show-bin-path)/Modules"
 
 sacar() {
@@ -18,7 +18,7 @@ sacar() {
 }
 sacar Nucleo &
 nucleo=$!
-sacar AppPDF -parse-as-library
+sacar Entrehojas -parse-as-library
 wait "$nucleo"
 
 # Los que son solo un número, una sigla o un nombre propio se escriben igual en los dos idiomas.

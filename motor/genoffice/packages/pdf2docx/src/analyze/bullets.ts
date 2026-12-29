@@ -1,5 +1,5 @@
 /**
- * Archivo agregado para App PDF. Muchos PDF dibujan las viñetas como un cuadrito
+ * Archivo agregado para Entrehojas. Muchos PDF dibujan las viñetas como un cuadrito
  * o un círculo y no como una letra, así que el texto llega sin ellas y la lista
  * se pierde. Aquí cada viñeta dibujada se convierte en su letra.
  */

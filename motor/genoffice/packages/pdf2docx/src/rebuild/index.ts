@@ -4,7 +4,7 @@
  * → saveDocx). Unit conventions per docx-engine: lengths in twips (pt × 20),
  * font sizes in half-points, image display sizes in CSS px (pt × 96/72).
  *
- * Archivo modificado para App PDF: un espacio ancho sale como tabulación
+ * Archivo modificado para Entrehojas: un espacio ancho sale como tabulación
  * (applyTabs) y una tabla sin bordes conserva las líneas que traía. El margen
  * izquierdo sale del grueso del texto (textLeft), los superíndices se escriben
  * como tales y las páginas pares e impares pueden tener encabezados distintos.
@@ -159,7 +159,7 @@ function clampMargin(pt: number, maxPt = MARGIN_MAX_PT): number {
   return Math.min(maxPt, Math.max(MARGIN_MIN_PT, pt))
 }
 
-/** un renglón que sobresale del margen hasta esto no lo corre (App PDF) */
+/** un renglón que sobresale del margen hasta esto no lo corre (Entrehojas) */
 const OUTDENT_MAX_PT = 20
 /** el margen de una página es donde empieza al menos esta parte de su texto */
 const LEFT_EDGE_SHARE = 0.15
@@ -169,7 +169,7 @@ const PAGE_LEFT_SHARE = 0.1
 /**
  * El número de una nota al pie o de una lista puede quedar unos puntos por fuera
  * del margen. Si ese renglón fijara el margen, todo el documento se correría a la
- * izquierda, así que aquí se da el borde del grueso del texto (App PDF).
+ * izquierda, así que aquí se da el borde del grueso del texto (Entrehojas).
  */
 function textLeft(page: IrPage, block: PageBlock): number {
   if (block.kind !== 'text') return block.box.x0
@@ -214,7 +214,7 @@ function computeGeometry(pages: IrPage[]): PageGeometry {
         // document (margins are the min across all pages) and re-wrapped every
         // paragraph. Only on-page content measures a horizontal margin.
         // la imagen de un texto girado al borde (la marca de arXiv) va fija en su
-        // sitio y no dice dónde empieza el texto (App PDF)
+        // sitio y no dice dónde empieza el texto (Entrehojas)
         const pinnedArt = block.kind === 'image' && block.synthetic && block.float !== undefined
         if (block.box.x0 >= 0 && !pinnedArt) pageLeft = Math.min(pageLeft, Math.max(block.box.x0, textLeft(page, block)))
         if (block.box.x1 <= page.widthPt && !pinnedArt) right = Math.min(right, page.widthPt - block.box.x1)
@@ -224,7 +224,7 @@ function computeGeometry(pages: IrPage[]): PageGeometry {
     }
     if (Number.isFinite(pageLeft)) pageLefts.push(pageLeft)
   }
-  // una sola página con renglones que sobresalen no corre las demás (App PDF)
+  // una sola página con renglones que sobresalen no corre las demás (Entrehojas)
   pageLefts.sort((a, b) => a - b)
   if (pageLefts.length > 0) {
     const usual = pageLefts[Math.floor(pageLefts.length * PAGE_LEFT_SHARE)]!
@@ -244,7 +244,7 @@ function computeGeometry(pages: IrPage[]): PageGeometry {
   if (marginLeftPt > MARGIN_MAX_PT) {
     marginRightPt = Math.max(MARGIN_MIN_PT, marginRightPt - WRAP_HEADROOM_PT)
   } else if (marginRightPt > MARGIN_MAX_PT) {
-    // del mismo lado, para que el texto siga empezando donde estaba (App PDF)
+    // del mismo lado, para que el texto siga empezando donde estaba (Entrehojas)
     marginRightPt -= WRAP_HEADROOM_PT
   }
   const marginBottomPt = Math.max(BOTTOM_MARGIN_FLOOR_PT, clampMargin(bottom) - BOTTOM_SLACK_PT)
@@ -1095,7 +1095,7 @@ function imageAlign(block: ImageBlock, geo: PageGeometry, pageWidthPt: number, c
   const rightGap = bodyRight - block.box.x1
   const leftGap = block.box.x0 - bodyLeft
   // en un libro el margen de las páginas pares no es el de las impares, y una
-  // fórmula con su número al borde queda a unos puntos de él (App PDF)
+  // fórmula con su número al borde queda a unos puntos de él (Entrehojas)
   if (leftGap > tol && (rightGap <= tol || rightGap < 0.25 * leftGap)) return 'right'
   return 'left'
 }

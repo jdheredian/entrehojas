@@ -10,6 +10,7 @@ Una app de macOS escrita en Swift, con ventana en SwiftUI, que se abre como cual
 
 ## Decisiones ya tomadas por Juan Diego
 
+- La app se llama Entrehojas en español y en inglés, y su logo son dos hojas con la esquina de la primera doblada.
 - La app es nativa y propia, no una web empaquetada.
 - Se escribe en Swift.
 - PDF a Word, Excel y PowerPoint parte del motor de GenOffice, no de un motor nuevo.

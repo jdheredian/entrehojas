@@ -4,7 +4,7 @@
  * sub-line granularity because PDFium's content order can merge text of
  * side-by-side columns / table cells into one visual line.
  *
- * Archivo modificado para App PDF: conserva la marca de guion de final de renglón.
+ * Archivo modificado para Entrehojas: conserva la marca de guion de final de renglón.
  */
 import type { Rect } from '../geometry'
 import { median, rectUnion } from '../geometry'

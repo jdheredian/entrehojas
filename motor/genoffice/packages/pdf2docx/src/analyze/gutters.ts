@@ -1,5 +1,5 @@
 /**
- * Archivo agregado para App PDF. Reconoce una página a dos o más columnas de
+ * Archivo agregado para Entrehojas. Reconoce una página a dos o más columnas de
  * texto antes de buscar renglones y tablas.
  *
  * El motor original buscaba tablas sin bordes en todo el ancho de la página, y

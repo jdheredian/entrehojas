@@ -9,7 +9,7 @@
  * Page-top leading is NOT set here — it depends on the final page margins,
  * which only the rebuild layer knows (it adds `contentTop − firstBlock.top`).
  *
- * Archivo modificado para App PDF: todas las columnas de una sección empiezan a la misma altura.
+ * Archivo modificado para Entrehojas: todas las columnas de una sección empiezan a la misma altura.
  */
 import type { PageBlock, PageSection } from '../ir'
 

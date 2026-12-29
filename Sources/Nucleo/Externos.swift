@@ -95,7 +95,7 @@ public enum Externo: String, CaseIterable, Sendable {
 
     /// Una carpeta de trabajo que se borra al terminar.
     static func conCarpeta<T>(_ trabajo: (URL) async throws -> T) async throws -> T {
-        let c = FileManager.default.temporaryDirectory.appendingPathComponent("app-pdf-\(UUID().uuidString)")
+        let c = FileManager.default.temporaryDirectory.appendingPathComponent("entrehojas-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: c, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: c) }
         return try await trabajo(c)

@@ -7,7 +7,7 @@
  * Plain pages (one section, one column, no stream tables, no floats) go
  * through the exact P1/P2 assembly path so their output stays byte-stable.
  *
- * Archivo modificado para App PDF: antes de buscar renglones y tablas se
+ * Archivo modificado para Entrehojas: antes de buscar renglones y tablas se
  * reconocen las columnas de texto (gutters.ts), y cada columna se analiza aparte.
  * También recupera las viñetas dibujadas (bullets.ts) y la alineación de las
  * columnas de cada tabla (column-align.ts).

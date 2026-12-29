@@ -11,7 +11,7 @@
  * top → bottom inside a column; across columns LTR pages go left → right and
  * RTL-dominant sections right → left (first-strong, like P2 paragraphs).
  *
- * Archivo modificado para App PDF: agrega sectionOfColumns, que arma una sección
+ * Archivo modificado para Entrehojas: agrega sectionOfColumns, que arma una sección
  * con las columnas que ya reconoció gutters.ts.
  */
 import type { Interval, Rect } from '../geometry'

@@ -1,5 +1,5 @@
 /**
- * Archivo agregado para App PDF. Decide si las celdas de una columna van a la
+ * Archivo agregado para Entrehojas. Decide si las celdas de una columna van a la
  * derecha o al centro. Una celda sola no lo dice, porque un texto corto cabe
  * igual en cualquier lado, pero la columna completa sí: si los textos tienen
  * largos distintos y terminan en la misma vertical, van a la derecha.

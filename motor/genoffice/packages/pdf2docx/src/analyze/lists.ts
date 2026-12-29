@@ -11,7 +11,7 @@
  *   is a heading, not a list);
  * - nesting deeper than 3 levels degrades to plain indented paragraphs.
  *
- * Archivo modificado para App PDF: un elemento de lista conserva la llamada de su nota al pie.
+ * Archivo modificado para Entrehojas: un elemento de lista conserva la llamada de su nota al pie.
  */
 import { median, rectUnionAll } from '../geometry'
 import type { Line, ListInfo, Span, TextBlock } from '../ir'

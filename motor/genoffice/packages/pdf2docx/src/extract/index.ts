@@ -3,7 +3,7 @@
  * (chars, images, page geometry, quality flags) for the pure-geometry analysis
  * layer. No filesystem access; the initialized wasm module comes from the caller.
  *
- * Archivo modificado para App PDF: conserva la marca de guion de final de renglón,
+ * Archivo modificado para Entrehojas: conserva la marca de guion de final de renglón,
  * para que "se-gunda" no quede como "se gunda", y cambia las letras que no trae
  * Office por la que mide lo mismo. Quita las imágenes que repiten el texto
  * (text-twins.ts) y dibuja como imagen el texto girado (rotated.ts) y las

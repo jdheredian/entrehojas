@@ -6,7 +6,7 @@
  * kept — one paragraph per row in column A — so no content is lost. Images
  * and decor stay out (v1: no floating pictures in spreadsheets).
  *
- * Archivo cambiado para App PDF: el signo decimal se decide una vez para todo
+ * Archivo cambiado para Entrehojas: el signo decimal se decide una vez para todo
  * el documento (decimalMarkOf) y se usa al leer cada celda.
  */
 import { HF_PAGE_MARK, type FurnitureHf } from '../analyze/furniture'

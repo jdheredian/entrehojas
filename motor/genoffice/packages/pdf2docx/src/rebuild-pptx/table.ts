@@ -4,7 +4,7 @@
  * buildTableGridXml's model; the only derived data is per-row heights (from
  * cell boxes) and rowSpan counts (from vMerge continue chains).
  *
- * Archivo modificado para App PDF: cada celda deja un margen para que una letra
+ * Archivo modificado para Entrehojas: cada celda deja un margen para que una letra
  * un poco más ancha que la original no parta las cifras en dos renglones, y una
  * tabla sin bordes solo lleva las líneas que traía.
  */

@@ -1,5 +1,5 @@
 /**
- * Archivo agregado para App PDF. Una tabla sin bordes casi siempre trae una o
+ * Archivo agregado para Entrehojas. Una tabla sin bordes casi siempre trae una o
  * varias líneas horizontales, por ejemplo la que va bajo el encabezado. El motor
  * original las descartaba. Aquí cada línea se le asigna al borde de las celdas
  * que cubre, y Word y PowerPoint la vuelven a dibujar.

@@ -7,7 +7,7 @@
  * render → background panels (by source z) → decor shadings → behind-floats →
  * reading-order blocks (inline images / text boxes / tables) → footnotes.
  *
- * Archivo modificado para App PDF: las notas al pie conservan su número.
+ * Archivo modificado para Entrehojas: las notas al pie conservan su número.
  */
 import { rectHeight, rectWidth, type Rect } from '../geometry'
 import type { ImageBlock, IrPage, TextBlock } from '../ir'

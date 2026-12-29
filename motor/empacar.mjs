@@ -60,5 +60,5 @@ for (const n of [...usados].sort()) {
   const textos = readdirSync(`${aqui}node_modules/${n}`).filter((f) => /^(licen[sc]e|copying|notice)/i.test(f)).map((f) => leer(`node_modules/${n}/${f}`))
   partes.push([`${n} ${version}, ${license}`, textos.join('\n\n') || `Licencia ${license}. Autor: ${autor ?? 'sin indicar'}.`])
 }
-writeFileSync(`${aqui}../Recursos/Licencias.txt`, `Programas de otras personas que van dentro de App PDF\n\n${partes.map(([t, l]) => `${'='.repeat(72)}\n${t}\n${'='.repeat(72)}\n\n${l}\n`).join('\n')}`)
+writeFileSync(`${aqui}../Recursos/Licencias.txt`, `Programas de otras personas que van dentro de Entrehojas\n\n${partes.map(([t, l]) => `${'='.repeat(72)}\n${t}\n${'='.repeat(72)}\n\n${l}\n`).join('\n')}`)
 for (const f of ['motor.js', 'pdfium.wasm']) console.log(f, `${(statSync(`${salida}/${f}`).size / 1e6).toFixed(1)} MB`)

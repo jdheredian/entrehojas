@@ -1,5 +1,5 @@
 /**
- * Archivo agregado para App PDF. Encuentra las fórmulas que van en su propio
+ * Archivo agregado para Entrehojas. Encuentra las fórmulas que van en su propio
  * renglón. Sus piezas están a varias alturas (fracciones, límites, exponentes) y
  * el motor original las volvía renglones encimados. extract/index.ts las dibuja
  * como imagen, igual que una figura. Las fórmulas dentro de un párrafo siguen

@@ -1,5 +1,5 @@
 /**
- * Archivo agregado para App PDF. Encuentra el texto girado de una página que
+ * Archivo agregado para Entrehojas. Encuentra el texto girado de una página que
  * por lo demás se lee derecha. El motor original lo metía en los renglones letra
  * por letra. Aquí se junta por grupos, que extract/index.ts dibuja como imagen.
  */

@@ -7,7 +7,7 @@
  * doubled their bullet lists). The measured line pitch rides as exact line
  * spacing so the box's vertical rhythm matches the source page.
  *
- * Archivo modificado para App PDF: un renglón que termina en palabra partida
+ * Archivo modificado para Entrehojas: un renglón que termina en palabra partida
  * conserva su guion, porque aquí cada renglón se queda donde estaba. También
  * escribe los superíndices y los subíndices como tales.
  */

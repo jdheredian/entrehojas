@@ -11,7 +11,7 @@ final class Taller {
 
     init(_ prueba: String = #function) throws {
         let base = conservar.map { URL(fileURLWithPath: $0) } ?? FileManager.default.temporaryDirectory
-        carpeta = base.appendingPathComponent("app-pdf-\(prueba.prefix { $0 != "(" })-\(UUID().uuidString.prefix(8))")
+        carpeta = base.appendingPathComponent("entrehojas-\(prueba.prefix { $0 != "(" })-\(UUID().uuidString.prefix(8))")
         try FileManager.default.createDirectory(at: carpeta, withIntermediateDirectories: true)
     }
 

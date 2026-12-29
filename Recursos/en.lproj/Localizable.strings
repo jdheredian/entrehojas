@@ -2,7 +2,7 @@
    bash scripts/textos.sh dice si falta o sobra alguno. */
 
 /* Ventana y ajustes */
-"App PDF" = "App PDF";
+"Entrehojas" = "Entrehojas";
 "Agregar archivos…" = "Add Files…";
 "Licencias de otros programas" = "Third-Party Licenses";
 "Escoge una función en la lista." = "Choose a tool from the list.";

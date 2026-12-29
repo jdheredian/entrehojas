@@ -5,7 +5,7 @@
  * strings and dates stay text (mirrors apps/sheets csv-import's contract;
  * the plain-number regex is kept in sync with its isNumericCell).
  *
- * Archivo cambiado para App PDF. El original solo entiende la coma como
+ * Archivo cambiado para Entrehojas. El original solo entiende la coma como
  * separador de miles y el punto como decimal, así que "$450.000" quedaba en
  * 450. Ahora el formato se decide con todas las cifras del documento
  * (detectDecimalMark). Si no alcanzan, decide el idioma que la persona escogió, y

@@ -14,7 +14,7 @@
  * Text appearing at the top of only one or two pages is content, not a
  * header — the repeat threshold scales with the page count.
  *
- * Archivo modificado para App PDF: distingue los encabezados que solo salen en
+ * Archivo modificado para Entrehojas: distingue los encabezados que solo salen en
  * las páginas pares o en las impares (parityOf).
  */
 import type { PdfChar } from '../ir'

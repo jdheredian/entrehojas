@@ -1,6 +1,6 @@
-![App PDF. Une, convierte, firma y censura archivos PDF en tu Mac, sin subirlos a internet](docs/caratula.png)
+![Entrehojas. Une, convierte, firma y censura archivos PDF en tu Mac, sin subirlos a internet](docs/caratula.png)
 
-# App PDF
+# Entrehojas
 
 App de Mac para trabajar con archivos PDF sin subirlos a internet. Hace en el equipo lo que hacen páginas como iLovePDF y no pide cuenta ni tiene límite de archivos.
 
@@ -26,9 +26,9 @@ La app está en español y en inglés. El idioma se cambia en Ajustes y también
 
 Hace falta un Mac con chip M1 o posterior y macOS 26.
 
-1. Baja el archivo `App-PDF-0.1.zip` de la página de [versiones](https://github.com/jdheredian/app-pdf/releases) y ábrelo.
-2. Pasa App PDF a la carpeta Aplicaciones y ábrela. macOS la bloquea la primera vez, porque la app no tiene la firma de pago de Apple.
-3. Abre Ajustes del Sistema, entra a Privacidad y seguridad, baja hasta el aviso sobre App PDF y escoge Abrir de todos modos.
+1. Baja el archivo `Entrehojas-0.1.1.zip` de la página de [versiones](https://github.com/jdheredian/entrehojas/releases) y ábrelo.
+2. Pasa Entrehojas a la carpeta Aplicaciones y ábrela. macOS la bloquea la primera vez, porque la app no tiene la firma de pago de Apple.
+3. Abre Ajustes del Sistema, entra a Privacidad y seguridad, baja hasta el aviso sobre Entrehojas y escoge Abrir de todos modos.
 
 El tercer paso se hace una sola vez.
 
@@ -62,8 +62,8 @@ La app nunca escribe sobre el archivo original. Cada resultado es un archivo nue
 Hacen falta las herramientas de desarrollo de Apple, que se instalan con `xcode-select --install`. No hace falta Xcode.
 
 ```bash
-git clone https://github.com/jdheredian/app-pdf.git
-cd app-pdf
+git clone https://github.com/jdheredian/entrehojas.git
+cd entrehojas
 bash scripts/construir.sh --instalar
 ```
 
@@ -89,8 +89,8 @@ npm run empacar
 | Carpeta | Qué tiene |
 |---|---|
 | `Sources/Nucleo` | Las funciones sobre los PDF, sin ventana |
-| `Sources/AppPDF` | La ventana |
-| `Recursos` | El conversor armado, la traducción al inglés y las licencias |
+| `Sources/Entrehojas` | La ventana |
+| `Recursos` | El conversor armado, el ícono, la traducción al inglés y las licencias |
 | `motor` | El código del conversor |
 | `Tests` | Las pruebas y los PDF ficticios que usan |
 
@@ -110,11 +110,13 @@ npm run empacar
 
 ## Licencia
 
-El código de App PDF tiene licencia [MIT](LICENSE). La carpeta `motor/genoffice` viene de GenOffice y conserva su [licencia Apache 2.0](motor/genoffice/LICENSE). Las licencias de todo lo que va dentro de la app están en [Recursos/Licencias.txt](Recursos/Licencias.txt) y en el menú Ayuda.
+El código de Entrehojas tiene licencia [MIT](LICENSE). La carpeta `motor/genoffice` viene de GenOffice y conserva su [licencia Apache 2.0](motor/genoffice/LICENSE). Las licencias de todo lo que va dentro de la app están en [Recursos/Licencias.txt](Recursos/Licencias.txt) y en el menú Ayuda.
 
 ## English
 
-App PDF is a Mac app for working with PDF files without uploading them. It does on your Mac what sites like iLovePDF do, with no account and no file limits. The app is available in English and Spanish.
+Entrehojas merges, converts, signs and redacts PDFs on your Mac, without uploading them. The name is Spanish for "between pages" and sounds like en-treh-OH-hahs.
+
+It does on your Mac what sites like iLovePDF do, with no account and no file limits. The app is available in English and Spanish.
 
 It merges, splits, organizes, crops, numbers and watermarks pages. It edits text, adds images and shapes, highlights, fills and creates forms, recognizes scanned text, compares two versions, translates and summarizes. It converts to and from Word, Excel, PowerPoint and images. It also compresses, repairs, signs, redacts and protects files.
 
@@ -122,9 +124,9 @@ It merges, splits, organizes, crops, numbers and watermarks pages. It edits text
 
 You need a Mac with an M1 chip or later and macOS 26.
 
-1. Download `App-PDF-0.1.zip` from the [releases page](https://github.com/jdheredian/app-pdf/releases) and open it.
-2. Move App PDF to Applications and open it. macOS blocks it the first time, because the app does not have Apple's paid signature.
-3. Open System Settings, go to Privacy & Security, scroll down to the notice about App PDF and choose Open Anyway.
+1. Download `Entrehojas-0.1.1.zip` from the [releases page](https://github.com/jdheredian/entrehojas/releases) and open it.
+2. Move Entrehojas to Applications and open it. macOS blocks it the first time, because the app does not have Apple's paid signature.
+3. Open System Settings, go to Privacy & Security, scroll down to the notice about Entrehojas and choose Open Anyway.
 
 Some tools need a program that is not included. Office to PDF uses LibreOffice, PDF/A uses Ghostscript, PDF to Markdown uses Docling, and summaries can use Ollama instead of Apple Intelligence. The app tells you how to install each one.
 
@@ -133,11 +135,11 @@ Some tools need a program that is not included. Office to PDF uses LibreOffice, 
 Install Apple's command line tools with `xcode-select --install`, then run this.
 
 ```bash
-git clone https://github.com/jdheredian/app-pdf.git
-cd app-pdf
+git clone https://github.com/jdheredian/entrehojas.git
+cd entrehojas
 bash scripts/construir.sh --instalar
 ```
 
 ### License
 
-App PDF is released under the [MIT license](LICENSE). The code in `motor/genoffice` comes from GenOffice and keeps its [Apache 2.0 license](motor/genoffice/LICENSE).
+Entrehojas is released under the [MIT license](LICENSE). The code in `motor/genoffice` comes from GenOffice and keeps its [Apache 2.0 license](motor/genoffice/LICENSE).

@@ -6,7 +6,7 @@
  * Furniture (repeated headers/footers/page numbers) moves to the sheet
  * header/footer when it has a seat and otherwise stays in the cells.
  *
- * Archivo modificado para App PDF: recibe el signo decimal del idioma escogido.
+ * Archivo modificado para Entrehojas: recibe el signo decimal del idioma escogido.
  */
 import {
   extractIrDocument,

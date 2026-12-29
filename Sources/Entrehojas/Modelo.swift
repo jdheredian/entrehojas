@@ -78,7 +78,7 @@ final class Modelo {
         didSet { UserDefaults.standard.set(destino?.path, forKey: "destino") }
     }
 
-    private static let rutaFlujos = URL.applicationSupportDirectory.appendingPathComponent("App PDF/flujos.json")
+    private static let rutaFlujos = URL.applicationSupportDirectory.appendingPathComponent("Entrehojas/flujos.json")
 
     init() {
         destino = UserDefaults.standard.string(forKey: "destino").map { URL(fileURLWithPath: $0) }

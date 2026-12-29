@@ -1,5 +1,5 @@
 /**
- * Archivo agregado para App PDF. Word para Windows no incrusta algunas letras y
+ * Archivo agregado para Entrehojas. Word para Windows no incrusta algunas letras y
  * en su lugar pinta cada renglón como una imagen, con el texto debajo. El motor
  * original dejaba los dos, así que el resultado mostraba todo dos veces. Aquí se
  * reconoce esa página y se quitan las imágenes, porque el texto dice lo mismo.

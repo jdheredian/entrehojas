@@ -5,7 +5,7 @@
  * face, shifting every metric. FPDFFont_GetFamilyName is preferred; this
  * mapping is the fallback when the descriptor has no family entry.
  *
- * Archivo modificado para App PDF: agrega METRIC_TWINS.
+ * Archivo modificado para Entrehojas: agrega METRIC_TWINS.
  */
 
 /** `ABCDEF+` subset tag PDF producers prepend to embedded font names */

@@ -3,7 +3,7 @@
  * first-line indent). Median-based gap clustering follows pdftext; the
  * indent / short-line refinements follow pdf2docx's paragraph rules.
  *
- * Archivo modificado para App PDF: la distancia normal entre renglones se mide
+ * Archivo modificado para Entrehojas: la distancia normal entre renglones se mide
  * solo donde un renglón de verdad continúa en el siguiente (wrappedPitch).
  */
 import { approxEq, maxOf, median, minOf, rectCenterX, rectUnionAll } from '../geometry'

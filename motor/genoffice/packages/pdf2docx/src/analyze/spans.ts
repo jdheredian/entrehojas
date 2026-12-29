@@ -5,7 +5,7 @@
  * slots per script); 'common' chars (digits, punctuation) attach to the
  * current span's script.
  *
- * Archivo modificado para App PDF: marca con tabX el texto que viene después de un espacio ancho y
+ * Archivo modificado para Entrehojas: marca con tabX el texto que viene después de un espacio ancho y
  * con raised los superíndices y subíndices (markRaised).
  */
 import type { Rect } from '../geometry'

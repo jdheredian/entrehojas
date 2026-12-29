@@ -2,11 +2,11 @@ import Nucleo
 import SwiftUI
 
 @main
-struct AppPDF: App {
+struct Entrehojas: App {
     @State private var modelo = Modelo()
 
     var body: some Scene {
-        Window("App PDF", id: "principal") {
+        Window("Entrehojas", id: "principal") {
             Principal()
                 .environment(modelo)
                 .frame(minWidth: 900, minHeight: 600)

@@ -4,7 +4,7 @@
  * page-level quality flags. All coordinates are PDF points in page space
  * (origin bottom-left, y up); unit conversion happens only in the rebuild layer.
  *
- * Archivo modificado para App PDF: agrega Span.tabX, Span.raised, CellRule y TableCellBlock.rules.
+ * Archivo modificado para Entrehojas: agrega Span.tabX, Span.raised, CellRule y TableCellBlock.rules.
  */
 import type { Rect } from './geometry'
 import type { UnicodeScript } from './script'

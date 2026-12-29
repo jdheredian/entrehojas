@@ -6,7 +6,7 @@
  * the OpenCV step of the reference implementation). Pure geometry — the
  * caller does the rendering.
  *
- * Archivo modificado para App PDF: reconoce las gráficas de barras (barGroups),
+ * Archivo modificado para Entrehojas: reconoce las gráficas de barras (barGroups),
  * que son rectángulos y por eso el motor original las perdía.
  */
 import type { Rect } from '../geometry'

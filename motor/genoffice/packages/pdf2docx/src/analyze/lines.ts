@@ -3,7 +3,7 @@
  * rules). Input chars arrive in PDFium content order, which is reading order
  * for the single-column documents P1 targets.
  *
- * Archivo modificado para App PDF: solo exporta la marca de guion.
+ * Archivo modificado para Entrehojas: solo exporta la marca de guion.
  */
 import type { Rect } from '../geometry'
 import { median, rectArea, rectUnion, verticalOverlapRatio } from '../geometry'

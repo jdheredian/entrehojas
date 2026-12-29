@@ -1,4 +1,4 @@
-Programas de otras personas que van dentro de App PDF
+Programas de otras personas que van dentro de Entrehojas
 
 ========================================================================
 GenOffice, Apache 2.0. Se usa su conversor de PDF, con cambios señalados en el encabezado de cada archivo.

@@ -8,7 +8,7 @@
  * Both change the spTree structure, driving a full-slide rebuild via
  * slide.structureDirty.
  *
- * Archivo modificado para App PDF: una celda puede llevar su propia línea arriba o abajo.
+ * Archivo modificado para Entrehojas: una celda puede llevar su propia línea arriba o abajo.
  */
 import { cNvPrIdsInXml, pruneTimingForSpids } from './animation'
 import type { EmuRect, Paragraph, PictureElement, Slide, SlideElement, TextElement } from './types'
