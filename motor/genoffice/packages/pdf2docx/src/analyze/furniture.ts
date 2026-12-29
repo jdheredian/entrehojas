@@ -13,6 +13,9 @@
  *
  * Text appearing at the top of only one or two pages is content, not a
  * header — the repeat threshold scales with the page count.
+ *
+ * Archivo modificado para App PDF: distingue los encabezados que solo salen en
+ * las páginas pares o en las impares (parityOf).
  */
 import type { PdfChar } from '../ir'
 import { groupIntoLines, isSpaceCode } from './lines'
@@ -137,6 +140,8 @@ export interface FurnitureHf {
   edgeDistPt: number
   /** the slot repeats on the document's first text page too */
   coversFirstPage: boolean
+  /** solo sale en las páginas pares o en las impares, contando desde 1 */
+  parity?: 'even' | 'odd'
 }
 
 export interface FurnitureResult {
@@ -170,15 +175,23 @@ function digitRuns(text: string): Array<{ value: number; index: number; length: 
 
 const HAS_RTL_RE = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/
 
+/** 'even' u 'odd' si todas las páginas del encabezado son del mismo lado */
+function parityOf(pages: ReadonlySet<number>): 'even' | 'odd' | undefined {
+  const odd = [...pages].filter((p) => p % 2 === 0).length
+  return odd === pages.size ? 'odd' : odd === 0 ? 'even' : undefined
+}
+
 /** style + geometry of a representative band line → FurnitureHf shell */
 function hfShell(
   band: 'top' | 'bottom',
   line: BandLine,
-  coversFirstPage: boolean,
+  slot: Slot,
+  firstTextPage: number,
 ): Omit<FurnitureHf, 'text' | 'pageNo'> | null {
   const visible = line.chars.filter(isVisible)
   const first = visible[0]
   if (!first) return null
+  const parity = parityOf(slot.pages)
   return {
     band,
     fontSizePt: first.fontSize,
@@ -189,7 +202,8 @@ function hfShell(
     x0: Math.min(...visible.map((c) => c.box.x0)),
     x1: Math.max(...visible.map((c) => c.box.x1)),
     edgeDistPt: line.edgeDist,
-    coversFirstPage,
+    coversFirstPage: slot.pages.has(firstTextPage),
+    ...(parity !== undefined ? { parity } : {}),
   }
 }
 
@@ -226,7 +240,7 @@ function pageNoHf(band: 'top' | 'bottom', slot: Slot, firstTextPage: number): Fu
     const run = rep.runs[i]!
     text = text.slice(0, run.index) + HF_PAGE_MARK + text.slice(run.index + run.length)
   }
-  const shell = hfShell(band, rep.l, slot.pages.has(firstTextPage))
+  const shell = hfShell(band, rep.l, slot, firstTextPage)
   return shell ? { ...shell, text, pageNo: true } : null
 }
 
@@ -236,7 +250,7 @@ function textHf(band: 'top' | 'bottom', slot: Slot, firstTextPage: number): Furn
   const rep = ordered[1] ?? ordered[0]!
   const text = lineText(rep.chars)
   if (!text || text.length > HF_MAX_TEXT_LEN || HAS_RTL_RE.test(text)) return null
-  const shell = hfShell(band, rep, slot.pages.has(firstTextPage))
+  const shell = hfShell(band, rep, slot, firstTextPage)
   return shell ? { ...shell, text, pageNo: false } : null
 }
 

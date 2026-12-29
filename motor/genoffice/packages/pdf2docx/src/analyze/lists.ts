@@ -10,6 +10,8 @@
  * - numbers need a strictly increasing run of ≥2 (a lone "1. Introduction"
  *   is a heading, not a list);
  * - nesting deeper than 3 levels degrades to plain indented paragraphs.
+ *
+ * Archivo modificado para App PDF: un elemento de lista conserva la llamada de su nota al pie.
  */
 import { median, rectUnionAll } from '../geometry'
 import type { Line, ListInfo, Span, TextBlock } from '../ir'
@@ -130,7 +132,8 @@ function stripMarker(line: Line, count: number): Line {
       text = text.replace(/^\s+/u, '')
       if (text.length > 0) atBoundary = false
     }
-    if (text.length > 0) spans.push({ ...span, text })
+    // la llamada de una nota al pie no tiene texto, pero sin ella la nota desaparece
+    if (text.length > 0 || span.noteRef !== undefined) spans.push({ ...span, text })
   }
   return { ...line, spans }
 }

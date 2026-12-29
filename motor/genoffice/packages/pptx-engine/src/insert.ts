@@ -7,6 +7,8 @@
  * splicing elements together; deletion is removal from the array.
  * Both change the spTree structure, driving a full-slide rebuild via
  * slide.structureDirty.
+ *
+ * Archivo modificado para App PDF: una celda puede llevar su propia línea arriba o abajo.
  */
 import { cNvPrIdsInXml, pruneTimingForSpids } from './animation'
 import type { EmuRect, Paragraph, PictureElement, Slide, SlideElement, TextElement } from './types'
@@ -401,6 +403,8 @@ export interface NewTableCellSpec {
   anchor?: 't' | 'ctr' | 'b'
   /** cell margins (EMU); absent keeps PowerPoint defaults */
   marginsEmu?: { l: number; t: number; r: number; b: number }
+  /** líneas propias de la celda en una tabla sin bordes */
+  rules?: { top?: { color: string; widthEmu: number }; bottom?: { color: string; widthEmu: number } }
 }
 
 export interface NewTableGridOptions {
@@ -469,8 +473,14 @@ function tableCellXml(
       lines = ln('lnL')
     }
   } else if (noLines) {
+    const own = { lnT: cell.rules?.top, lnB: cell.rules?.bottom } as Record<string, { color: string; widthEmu: number } | undefined>
     lines = ['lnL', 'lnR', 'lnT', 'lnB']
-      .map((tag) => `<a:${tag} w="0"><a:noFill/></a:${tag}>`)
+      .map((tag) => {
+        const r = own[tag]
+        return r
+          ? `<a:${tag} w="${Math.max(1, lineWidthEmu(r.widthEmu))}" cap="flat"><a:solidFill><a:srgbClr val="${hex6(r.color)}"/></a:solidFill></a:${tag}>`
+          : `<a:${tag} w="0"><a:noFill/></a:${tag}>`
+      })
       .join('')
   }
   const fill = cell.fillColor

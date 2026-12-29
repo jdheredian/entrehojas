@@ -8,6 +8,8 @@
  *
  * Page-top leading is NOT set here — it depends on the final page margins,
  * which only the rebuild layer knows (it adds `contentTop − firstBlock.top`).
+ *
+ * Archivo modificado para App PDF: todas las columnas de una sección empiezan a la misma altura.
  */
 import type { PageBlock, PageSection } from '../ir'
 
@@ -31,7 +33,7 @@ export const isMicroTextBlock = (b: PageBlock): boolean =>
  * Fill spacingBeforePt across a page's sections. Chain rules:
  * - inside a column, each block's gap to the block above it;
  * - the reading-order FIRST block of a section chains from the previous
- *   section's bottom (columns 2+ start mid-flow in docx — no spacing there);
+ *   section's bottom, and the other columns keep the same distance;
  * - floats are outside the flow and neither give nor receive spacing.
  * Returns warnings (negative gaps clamped).
  */
@@ -48,6 +50,9 @@ export function applySpacingChain(sections: readonly PageSection[]): string[] {
           gap = flow[i - 1]!.box.y0 - block.box.y1
         } else if (ci === 0 && prevSectionBottom !== null) {
           gap = prevSectionBottom - block.box.y1
+        } else if (prevSectionBottom !== null) {
+          // lo que la columna empieza más abajo que la sección lo agrega rebuild/index.ts
+          gap = prevSectionBottom - section.box.y1
         }
         if (gap === null) continue
         // Raw PDF box numbers can be non-finite: Infinity passes `>=`

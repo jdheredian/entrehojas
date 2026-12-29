@@ -4,6 +4,9 @@
  * produces alternating CJK/Latin spans so the rebuild layer can map font
  * slots per script); 'common' chars (digits, punctuation) attach to the
  * current span's script.
+ *
+ * Archivo modificado para App PDF: marca con tabX el texto que viene después de un espacio ancho y
+ * con raised los superíndices y subíndices (markRaised).
  */
 import type { Rect } from '../geometry'
 import { approxEq, median, rectUnion } from '../geometry'
@@ -101,12 +104,42 @@ interface OpenSpan {
   spaceAdvances: number[]
 }
 
+/** un superíndice es más chico que el renglón… */
+const RAISED_MAX_SIZE = 0.85
+/** …y su línea base se aparta de la del renglón al menos esta parte del tamaño de letra */
+const RAISED_MIN_SHIFT = 0.1
+/** si se aparta más que esto es otra cosa, por ejemplo una fracción */
+const RAISED_MAX_SHIFT = 0.7
+
+function markRaised(spans: Span[], baselines: readonly number[]): void {
+  // el tamaño del renglón es el que más letras tiene
+  const letters = new Map<number, number>()
+  for (const s of spans) letters.set(s.fontSize, (letters.get(s.fontSize) ?? 0) + s.text.trim().length)
+  const size = [...letters].sort((a, b) => b[1] - a[1])[0]?.[0]
+  if (size === undefined || letters.size < 2) return
+  const base = median(baselines.filter((_, i) => spans[i]!.fontSize === size))
+  for (const [i, s] of spans.entries()) {
+    const shift = (baselines[i]! - base) / size
+    if (s.noteRef !== undefined || s.text.trim() === '' || s.fontSize > RAISED_MAX_SIZE * size) continue
+    if (Math.abs(shift) < RAISED_MIN_SHIFT || Math.abs(shift) > RAISED_MAX_SHIFT) continue
+    s.raised = shift > 0 ? 'up' : 'down'
+    s.fontSize = size
+    delete s.charSpacingPt
+    delete s.charScale
+  }
+}
+
+/** un espacio más ancho que esto no lo hace la barra espaciadora */
+const TAB_MIN_PT = 24
+const TAB_MIN_EMS = 3
+
 /**
  * Build spans from one line's words. Inter-word spaces become literal ' '
  * text attached to the span that precedes them.
  */
 export function buildSpans(words: readonly Word[]): Span[] {
   const spans: Span[] = []
+  const baselines: number[] = []
   let open: OpenSpan | null = null
 
   const flush = (): void => {
@@ -127,6 +160,10 @@ export function buildSpans(words: readonly Word[]): Span[] {
     if (open.anchor.strike) span.strike = true
     if (open.anchor.invisible) span.invisible = true
     if (open.anchor.href !== undefined) span.href = open.anchor.href
+    if (tabX !== undefined) {
+      span.tabX = tabX
+      tabX = undefined
+    }
     // squeezed text (AI docs: w:w scale + negative w:spacing): restore both,
     // or every rebuilt line wraps earlier than the original and pages overflow.
     // Hostile PDF metrics can be non-finite: Infinity passes `> 0`, so require
@@ -177,16 +214,25 @@ export function buildSpans(words: readonly Word[]): Span[] {
       }
     }
     spans.push(span)
+    baselines[spans.length - 1] = open.anchor.originY
     open = null
   }
 
   // tracking pairs span word boundaries too (each CJK char is its own word);
   // only real/inferred spaces break the chain — a space's advance is not tracking
   let prevTracked: PdfChar | null = null
+  let tabX: number | undefined
   for (const word of words) {
     if (word.spaceBefore) {
       if (open) {
         open.text += ' '
+        const start = word.chars.find((c) => c.text.trim() !== '')
+        if (start !== undefined && start.box.x0 - open.lastChar.box.x1 > Math.max(TAB_MIN_PT, TAB_MIN_EMS * start.fontSize)) {
+          flush()
+          tabX = start.box.x0
+        }
+      }
+      if (open) {
         // how wide the space actually renders (ink to ink) — the P14 B
         // metrics-artifact evidence; measured before any style flush so the
         // gap stays with the span that carries the literal ' '
@@ -268,5 +314,6 @@ export function buildSpans(words: readonly Word[]): Span[] {
     }
   }
   flush()
+  markRaised(spans, baselines)
   return spans
 }

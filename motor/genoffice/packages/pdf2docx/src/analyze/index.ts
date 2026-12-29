@@ -39,6 +39,7 @@ import { applyDecorBorders } from './decor'
 import type { LayoutSection, SectionElement } from './columns'
 import { restoreDrawnBullets } from './bullets'
 import { alignTableColumns } from './column-align'
+import { assignTableRules } from './table-rules'
 import { detectSections, mergeTwinSections, sectionOfColumns } from './columns'
 import { classifyFloatImages, suppressTextShadowImages } from './floats'
 import { detectFootnotes } from './footnotes'
@@ -319,6 +320,7 @@ function assembleColumn(
   landscape: boolean,
   pageBodyLeftX0?: number,
   keepUnitGaps = false,
+  pageExtent?: { x0: number; x1: number },
 ): PageColumn {
   // row-major unit order (P14 A): same-row units whose baselines differ by a
   // hair (a 21pt number badge beside a 14pt card title) must flatten left →
@@ -328,9 +330,12 @@ function assembleColumn(
   const units = rows.flatMap((row) => row.units)
   // single-column sections keep the page-level mirrored right edge (see
   // analyzePage below); real columns are judged against their own extent
+  // un título solo encima de dos columnas se compara con lo escrito en toda la
+  // página, porque comparado consigo mismo nunca sale centrado
+  const wide = singleColumn ? pageExtent : undefined
   const body = {
-    bodyLeft: column.box.x0,
-    bodyRight: singleColumn ? Math.max(column.box.x1, pageWidthPt - column.box.x0) : column.box.x1,
+    bodyLeft: wide?.x0 ?? column.box.x0,
+    bodyRight: wide?.x1 ?? (singleColumn ? Math.max(column.box.x1, pageWidthPt - column.box.x0) : column.box.x1),
   }
   const blocksOf = (lines: Line[]): TextBlock[] =>
     detectTocBlocks(
@@ -769,12 +774,26 @@ export function analyzePage(extracted: ExtractedPage, opts: AnalyzeOptions = {})
       ...(img.z !== undefined ? { z: img.z } : {}),
       ...(img.synthetic ? { synthetic: true as const } : {}),
     }))
-  const { floats, inline } = classifyFloatImages(
-    suppressTextShadowImages(imageBlocks, remainingUnits),
-    remainingUnits,
-    extracted.widthPt * extracted.heightPt,
-    { x0: 0, y0: 0, x1: extracted.widthPt, y1: extracted.heightPt },
+  // cada imagen se compara solo con el texto de su columna: el que está en la
+  // columna vecina no la rodea, y sin esto toda figura de un artículo flotaba
+  const shown = suppressTextShadowImages(imageBlocks, remainingUnits)
+  const inZones = (box: Rect): boolean => columnZones.some((z) => splitByZone([{ box }], z).some((c) => c.length > 0))
+  const classified = [
+    { images: shown.filter((i) => !inZones(i.box)), units: columnZones.length > 0 ? remainingUnits.filter((u) => !inZones(u.box)) : remainingUnits },
+    ...columnZones.flatMap((z) => {
+      const units = splitByZone(remainingUnits, z)
+      return splitByZone(shown, z).map((images, i) => ({ images, units: units[i]! }))
+    }),
+  ].map(({ images, units }) =>
+    classifyFloatImages(images, units, extracted.widthPt * extracted.heightPt, {
+      x0: 0,
+      y0: 0,
+      x1: extracted.widthPt,
+      y1: extracted.heightPt,
+    }),
   )
+  const floats = classified.flatMap((c) => c.floats)
+  const inline = classified.flatMap((c) => c.inline)
   // slides have no text flow (P11 D): landscape pages pin every image at its
   // absolute position behind the text — an inline doodle or corner logo would
   // stack its height into a flow the source never had and spill the page
@@ -790,6 +809,7 @@ export function analyzePage(extracted: ExtractedPage, opts: AnalyzeOptions = {})
   const { tables: panelTables, notes: panelNotes } = mergeSideBySidePanels(latticeTables)
   const tables = [...panelTables, ...formTables, ...zoneTables, ...streamTables]
   for (const table of tables) alignTableColumns(table)
+  const tableRules = assignTableRules(tables, shapes.strokes)
 
   // cell-text overlay images (P29): some generators paint a cell's text a
   // second time as a small raster pinned over the cell — the flow table then
@@ -951,6 +971,8 @@ export function analyzePage(extracted: ExtractedPage, opts: AnalyzeOptions = {})
       .filter((ls) => ls.columns.length === 1)
       .map((ls) => ls.columns[0]!.box.x0)
     const pageBodyLeftX0 = singleColumnX0s.length > 0 ? median(singleColumnX0s) : undefined
+    const multiColumn = extracted.widthPt <= extracted.heightPt && layout.some((ls) => ls.columns.length > 1)
+    const pageExtent = multiColumn ? rectUnionAll(layout.map((ls) => ls.box)) : undefined
     sections = layout.map((ls) => {
       const orderedColumns = ls.dir === 'rtl' ? [...ls.columns].reverse() : ls.columns
       return {
@@ -964,6 +986,7 @@ export function analyzePage(extracted: ExtractedPage, opts: AnalyzeOptions = {})
             extracted.widthPt > extracted.heightPt,
             ls.columns.length > 1 ? c.box.x0 : (pageBodyLeftX0 ?? c.box.x0),
             opts.absoluteLayout === true,
+            pageExtent,
           ),
         ),
         gutterWidthsPt: ls.gutters.map((g) => g.hi - g.lo),
@@ -1015,9 +1038,7 @@ export function analyzePage(extracted: ExtractedPage, opts: AnalyzeOptions = {})
     sections,
     shapes.strokes,
     [...gridBoxes, ...tables.map((t) => t.box)],
-    sepStrokes.size > 0 || zoneStrokes.size > 0
-      ? new Set([...styled.consumedStrokes, ...sepStrokes, ...zoneStrokes])
-      : styled.consumedStrokes,
+    new Set([...styled.consumedStrokes, ...sepStrokes, ...zoneStrokes, ...tableRules]),
   )
   if (decor.ignoredVertical + decor.droppedBars > 0) {
     base.ignoredVerticalDecor = decor.ignoredVertical + decor.droppedBars

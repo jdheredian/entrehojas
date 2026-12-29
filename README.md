@@ -50,6 +50,7 @@ La app nunca escribe sobre el archivo original. Cada resultado es un archivo nue
 ## Límites conocidos
 
 - Una conversión a Word, Excel o PowerPoint se parece al original, pero no queda idéntica. Las cifras de un documento importante se revisan contra el PDF.
+- Las fórmulas en su propio renglón quedan como imagen en Word y PowerPoint. Las que van dentro de un párrafo pueden perder símbolos, y una tabla con dos bloques lado a lado puede juntar columnas.
 - La búsqueda de datos personales para censurar puede dejar pasar alguno. Lo que se marca sí se borra del archivo.
 - La firma con certificado no incluye un sello de tiempo, porque ese sello lo da un servicio en internet.
 - El texto de un escaneado se reconoce en español y en inglés.

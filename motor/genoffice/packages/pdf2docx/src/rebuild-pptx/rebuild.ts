@@ -6,6 +6,8 @@
  * spTree paint order (z): background color plate → full-page background
  * render → background panels (by source z) → decor shadings → behind-floats →
  * reading-order blocks (inline images / text boxes / tables) → footnotes.
+ *
+ * Archivo modificado para App PDF: las notas al pie conservan su número.
  */
 import { rectHeight, rectWidth, type Rect } from '../geometry'
 import type { ImageBlock, IrPage, TextBlock } from '../ir'
@@ -239,6 +241,19 @@ function emitPage(
   }
   underlays.sort((a, b) => a.z - b.z || a.seq - b.seq || a.ord - b.ord)
   for (const u of underlays) u.paint()
+
+  // Word numera las notas solo, y por eso el análisis les quita el número. Aquí se vuelve a escribir.
+  const markerOf = new Map((page.footnotes ?? []).map((f) => [f.id, f.marker ?? '']))
+  const cellBlocks = page.blocks.flatMap((b) => (b.kind === 'table' ? b.rows.flat().flatMap((c) => c.blocks) : b.kind === 'text' ? [b] : []))
+  for (const span of cellBlocks.flatMap((b) => b.lines.flatMap((l) => l.spans))) {
+    if (span.noteRef !== undefined && span.text === '') span.text = markerOf.get(span.noteRef) ?? ''
+  }
+  for (const note of page.footnotes ?? []) {
+    const line = note.blocks[0]?.lines[0]
+    if (note.marker !== undefined && line?.spans[0]) {
+      line.spans.unshift({ ...line.spans[0], text: note.marker, noteRef: note.id, fontSize: line.spans[0].fontSize * 0.7 })
+    }
+  }
 
   for (const block of page.blocks) {
     if (block.kind === 'image') {

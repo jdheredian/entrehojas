@@ -5,9 +5,14 @@
  *
  * Archivo modificado para App PDF: conserva la marca de guion de final de renglón,
  * para que "se-gunda" no quede como "se gunda", y cambia las letras que no trae
- * Office por la que mide lo mismo.
+ * Office por la que mide lo mismo. Quita las imágenes que repiten el texto
+ * (text-twins.ts) y dibuja como imagen el texto girado (rotated.ts) y las
+ * fórmulas en renglón aparte (formulas.ts).
  */
+import { dropTextTwins } from '../analyze/text-twins'
 import { detectVectorRegions } from '../analyze/vector'
+import { rotatedRegions } from '../analyze/rotated'
+import { formulaRegions } from './formulas'
 import type { Rect } from '../geometry'
 import {
   bboxOfPoints,
@@ -3066,6 +3071,7 @@ export function extractPage(
     // P4: vector-illustration regions rasterize via PDFium; chars (axis
     // labels…), paths and images they cover leave the normal streams — the
     // bitmap already shows them
+    if (!needsRender) images = dropTextTwins(images, chars)
     let outChars = chars
     let outPaths = paths
     let outImages = images
@@ -3077,7 +3083,9 @@ export function extractPage(
         return cx >= region.x0 && cx <= region.x1 && cy >= region.y0 && cy <= region.y1
       }
       const regionImages: ExtractedImage[] = []
-      for (const region of detectVectorRegions(paths, chars, pageRect)) {
+      const drawn = detectVectorRegions(paths, chars, pageRect)
+      const formulas = formulaRegions(chars, pageRect.y1 - pageRect.y0).filter((f) => !drawn.some((v) => overlapRatio(f, v) > 0))
+      for (const region of [...drawn, ...formulas]) {
         const art = renderPageRegionPng(m, page, region, options.renderScale ?? 2)
         if (!art) continue // rendering failed → leave the region's content in place
         vectorRegions.push(region)
@@ -3088,6 +3096,19 @@ export function extractPage(
           pixelWidth: art.pixelWidth,
           pixelHeight: art.pixelHeight,
         })
+      }
+      // el texto girado, como la marca lateral de arXiv o el rótulo de un eje, no
+      // cabe en un renglón: se dibuja como imagen donde está, detrás del texto
+      const turned = rotatedRegions(chars.filter((c) => !vectorRegions.some((v) => centerIn(c.box, v))), ANGLED_CHAR_RAD)
+      for (const region of turned.regions) {
+        const art = renderPageRegionPng(m, page, region, options.renderScale ?? 2)
+        if (!art) continue
+        regionImages.push({ box: region, data: art.data, mime: art.mime, pixelWidth: art.pixelWidth, pixelHeight: art.pixelHeight, synthetic: true })
+      }
+      if (turned.chars.size > 0) {
+        chars = chars.filter((c) => !turned.chars.has(c))
+        outChars = chars
+        outImages = [...images, ...regionImages.filter((i) => i.synthetic)]
       }
       if (vectorRegions.length > 0) {
         const covered = (r: Rect): boolean => vectorRegions.some((v) => centerIn(r, v))

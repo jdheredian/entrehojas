@@ -3,6 +3,8 @@
  * (docx-engine): Page → Block(Text/Image) → Line → Span → Char, plus
  * page-level quality flags. All coordinates are PDF points in page space
  * (origin bottom-left, y up); unit conversion happens only in the rebuild layer.
+ *
+ * Archivo modificado para App PDF: agrega Span.tabX, Span.raised, CellRule y TableCellBlock.rules.
  */
 import type { Rect } from './geometry'
 import type { UnicodeScript } from './script'
@@ -96,6 +98,10 @@ export interface Span {
   charSpacingPt?: number
   /** footnote anchor span (P6) — see PdfChar.noteRef */
   noteRef?: string
+  /** empieza en esta x después de un espacio ancho, así que en Word va con una tabulación */
+  tabX?: number
+  /** superíndice o subíndice. fontSize ya es el del renglón, porque Word y PowerPoint lo achican solos */
+  raised?: 'up' | 'down'
   /** invisible source text (PDF Tr 3/7) → w:vanish (P20) */
   invisible?: boolean
   /** hyperlink target — see PdfChar.href */
@@ -340,6 +346,13 @@ export interface RawPath {
 
 // ── tables (P2, lattice) ──
 
+/** una línea horizontal dibujada en una tabla sin bordes */
+export interface CellRule {
+  /** hex RRGGBB without '#' */
+  color: string
+  widthPt: number
+}
+
 export interface TableCellBlock {
   /** grid-space cell box (merged cells span their full extent) */
   box: Rect
@@ -359,6 +372,8 @@ export interface TableCellBlock {
    * merged side-by-side panel grid (P28) suppress all four edges.
    */
   softEdges?: { left?: boolean; right?: boolean; top?: boolean; bottom?: boolean }
+  /** líneas de una tabla sin bordes que tocan esta celda (analyze/table-rules.ts) */
+  rules?: { top?: CellRule; bottom?: CellRule }
   /** cell content through the regular text pipeline */
   blocks: TextBlock[]
 }

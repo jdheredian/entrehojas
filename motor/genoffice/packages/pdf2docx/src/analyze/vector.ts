@@ -5,6 +5,9 @@
  * areas become regions the EXTRACTION layer rasterizes via PDFium (replacing
  * the OpenCV step of the reference implementation). Pure geometry — the
  * caller does the rendering.
+ *
+ * Archivo modificado para App PDF: reconoce las gráficas de barras (barGroups),
+ * que son rectángulos y por eso el motor original las perdía.
  */
 import type { Rect } from '../geometry'
 import { approxEq, bboxOfPoints, median, rectArea, rectUnion } from '../geometry'
@@ -130,6 +133,59 @@ function clusterRects(boxes: readonly Rect[], tol: number): Rect[][] {
   return [...byRoot.values()]
 }
 
+/** barras mínimas de una gráfica */
+const BAR_MIN_COUNT = 3
+/** lado mínimo de una barra (pt) */
+const BAR_MIN_SIDE_PT = 2
+/** dos medidas de una barra son la misma si difieren menos que esto (pt) */
+const BAR_TOL_PT = 0.5
+/** un relleno más claro que esto es un fondo o el campo de un formulario */
+const BAR_MAX_LUMA = 0.9
+/** el eje pasa a esta distancia de las barras (pt) */
+const BAR_AXIS_PAD_PT = 3
+
+const lumaOf = (hex: string): number =>
+  (0.299 * parseInt(hex.slice(0, 2), 16) + 0.587 * parseInt(hex.slice(2, 4), 16) + 0.114 * parseInt(hex.slice(4, 6), 16)) / 255
+
+/**
+ * Las barras de una gráfica son rectángulos rellenos y sin texto, con el mismo
+ * grosor, que salen del mismo eje y tienen largos distintos. Las celdas
+ * sombreadas de una tabla no cumplen lo último. Devuelve la caja de cada grupo.
+ */
+function barGroups(paths: readonly RawPath[], visibleChars: readonly PdfChar[]): Rect[] {
+  const bars: Rect[] = []
+  for (const path of paths) {
+    if (!path.filled || lumaOf(path.fillColor) > BAR_MAX_LUMA) continue
+    for (const sub of path.subpaths) {
+      const r = sub.hasCurves ? null : rectOfSubpath(sub)
+      if (!r || r.x1 - r.x0 < BAR_MIN_SIDE_PT || r.y1 - r.y0 < BAR_MIN_SIDE_PT) continue
+      if (!visibleChars.some((c) => centerInside(c.box, r))) bars.push(r)
+    }
+  }
+  const spread = (v: number[]): number => Math.max(...v) - Math.min(...v)
+  const groups: Rect[] = []
+  const collect = (
+    thick: (r: Rect) => number,
+    base: (r: Rect) => number,
+    at: (r: Rect) => number,
+    length: (r: Rect) => number,
+  ): void => {
+    const seen = new Set<Rect>()
+    for (const bar of bars) {
+      if (seen.has(bar)) continue
+      const group = bars.filter((b) => approxEq(thick(b), thick(bar), BAR_TOL_PT) && approxEq(base(b), base(bar), BAR_TOL_PT))
+      for (const b of group) seen.add(b)
+      const places = new Set(group.map((b) => Math.round(at(b))))
+      if (places.size >= BAR_MIN_COUNT && spread(group.map(length)) > 2 * BAR_TOL_PT) groups.push(group.reduce(rectUnion))
+    }
+  }
+  const width = (r: Rect): number => r.x1 - r.x0
+  const height = (r: Rect): number => r.y1 - r.y0
+  collect(width, (r) => r.y0, (r) => r.x0, height)
+  collect(height, (r) => r.x0, (r) => r.y0, width)
+  return groups
+}
+
 const centerInside = (r: Rect, region: Rect): boolean => {
   const cx = (r.x0 + r.x1) / 2
   const cy = (r.y0 + r.y1) / 2
@@ -157,9 +213,10 @@ export function detectVectorRegions(
       if (isArtSubpath(path, sub)) artBoxes.push(box)
     }
   }
-  if (artBoxes.length < ART_MIN_SUBPATHS) return []
-
   const visibleChars = chars.filter((c) => !c.isGenerated && c.code > 0x20)
+  const bars = barGroups(paths, visibleChars)
+  if (artBoxes.length < ART_MIN_SUBPATHS && bars.length === 0) return []
+
   const pageBodySize = median(visibleChars.map((c) => c.fontSize)) || 12
 
   /** density + running-text gates; null = the candidate must not be rasterized */
@@ -187,17 +244,22 @@ export function detectVectorRegions(
   }
 
   const regions: Rect[] = []
-  for (const cluster of clusterRects(artBoxes, ART_CLUSTER_TOL_PT)) {
-    if (cluster.length < ART_MIN_SUBPATHS) continue
-    const base = cluster.reduce(rectUnion)
+  const bases = [
+    ...clusterRects(artBoxes, ART_CLUSTER_TOL_PT)
+      .filter((cluster) => cluster.length >= ART_MIN_SUBPATHS)
+      .map((cluster) => ({ base: cluster.reduce(rectUnion), pad: 0 })),
+    ...bars.map((base) => ({ base, pad: BAR_AXIS_PAD_PT })),
+  ]
+  for (const { base, pad } of bases) {
     let region = base
 
     // pull in the illustration's axis-aligned furniture (chart axes, frames):
     // any subpath box centered inside the region extends it; run twice so the
     // frame the first pass absorbed can pull its own overhang in
     for (let pass = 0; pass < 2; pass++) {
+      const reach = { x0: region.x0 - pad, y0: region.y0 - pad, x1: region.x1 + pad, y1: region.y1 + pad }
       for (const box of allBoxes) {
-        if (centerInside(box, region)) region = rectUnion(region, box)
+        if (centerInside(box, pad > 0 ? reach : region)) region = rectUnion(region, box)
       }
     }
 

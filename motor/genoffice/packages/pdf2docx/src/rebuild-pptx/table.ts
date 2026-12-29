@@ -5,11 +5,12 @@
  * cell boxes) and rowSpan counts (from vMerge continue chains).
  *
  * Archivo modificado para App PDF: cada celda deja un margen para que una letra
- * un poco más ancha que la original no parta las cifras en dos renglones.
+ * un poco más ancha que la original no parta las cifras en dos renglones, y una
+ * tabla sin bordes solo lleva las líneas que traía.
  */
 import type { Rect } from '../geometry'
 import { maxOf, rectUnion, rectWidth } from '../geometry'
-import type { TableBlock, TableCellBlock } from '../ir'
+import type { CellRule, TableBlock, TableCellBlock } from '../ir'
 import type { NewTableCellSpec, NewTableGridOptions } from '../../../pptx-engine/src/insert'
 import { textBlockParagraph } from './text'
 
@@ -92,6 +93,13 @@ function cellSpec(
     if (rows > 1) spec.rowSpan = rows
   }
   if (cell.fill) spec.fillColor = `#${cell.fill}`
+  if (cell.rules) {
+    const line = (r: CellRule) => ({ color: `#${r.color}`, widthEmu: m.len(r.widthPt) })
+    spec.rules = {
+      ...(cell.rules.top ? { top: line(cell.rules.top) } : {}),
+      ...(cell.rules.bottom ? { bottom: line(cell.rules.bottom) } : {}),
+    }
+  }
   if (cell.vAlign) spec.anchor = cell.vAlign === 'center' ? 'ctr' : 'b'
   if (cell.blocks.length > 0) {
     // cells wrap at the cell width, so their lines re-join as flow text
@@ -162,6 +170,9 @@ export function tableGridOptions(block: TableBlock, m: PageMapper): NewTableGrid
       widthEmu: m.len(1),
       scope: 'insideV',
     }
+  } else {
+    // PowerPoint dibuja una línea negra en cada borde que no se le menciona
+    opts.noLines = true
   }
   return opts
 }

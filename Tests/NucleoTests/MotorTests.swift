@@ -106,6 +106,48 @@ import Testing
         #expect(contrato.map(\.textoXML).contains("Contrato de prestación de servicios"))
     }
 
+    /// Lo que se perdía al abrir el resultado en Word y PowerPoint, aunque el texto estuviera bien.
+    @Test func loQueSeVeEnWordYPowerPoint() async throws {
+        let t = try Taller("vista")
+        async let contrato = convertida(Self.muestra("contrato"), .pdfAWord, t)
+        async let columnas = convertida(Self.muestra("dos_columnas"), .pdfAWord, t)
+        async let factura = convertida(Self.muestra("factura"), .pdfAWord, t)
+        async let lamina = convertida(Self.muestra("contrato"), .pdfAPowerPoint, t)
+        let c = try await parte(contrato, "word/document.xml")
+        #expect(c.contains("<w:footnoteReference "), "La nota al pie se queda sin su llamada")
+        #expect(c.contains("w:ascii=\"Times New Roman\"") || c.contains("w:ascii=\"Arial\""), "Word cambiaría la letra por otra más ancha")
+        let encabezado = try #require(c.trozos("w:tbl").first?.trozos("w:tr").first)
+        #expect(encabezado.contains("<w:bottom w:val=\"single\""), "La tabla sin bordes trae una línea bajo el encabezado")
+        #expect(try await parte(columnas, "word/document.xml").contains("<a:blip "), "La gráfica de barras no puede desaparecer")
+        #expect(try await parte(factura, "word/document.xml").contains("<w:tab/>"), "La fecha y el NIT quedarían pegados")
+        let l = try await parte(lamina, "ppt/slides/slide1.xml")
+        #expect(l.contains("baseline=\"30000\""), "La nota al pie pierde su número")
+        #expect(l.contains("<a:lnL w=\"0\"><a:noFill/>") || l.contains("<a:noFill/></a:lnL>"), "PowerPoint le pondría bordes negros a la tabla")
+    }
+
+    /// Lo que mostraron los artículos y notas reales: texto girado, superíndices, encabezados alternos y fórmulas.
+    @Test func documentoLargoComoUnArticulo() async throws {
+        let t = try Taller("articulo")
+        let renglon = "El efecto del programa sobre el empleo se mantiene en todas las regiones del pais estudiadas"
+        let a = try t.pdf("a.pdf", (1...6).map { i in { c in
+            Taller.texto(i % 2 == 0 ? "Revista de prueba, volumen 3" : "Efectos del programa de empleo", i % 2 == 0 ? 72 : 380, 750, 9)(c)
+            for r in 0..<24 { Taller.texto("\(renglon) \(i * 100 + r)", 72, 700 - Double(r) * 16, 11, "Times-Roman")(c) }
+            if i == 1 {
+                Taller.texto("La varianza es 4 m", 72, 300, 11, "Times-Roman")(c)
+                Taller.texto("2", 160, 304.5, 7, "Times-Roman")(c)
+                c.saveGState(); c.translateBy(x: 30, y: 300); c.rotate(by: .pi / 2)
+                Taller.texto("MARCA LATERAL 2609", 0, 0, 18, "Times-Roman")(c)
+                c.restoreGState()
+            }
+        } })
+        let r = try await convertida(a, .pdfAWord, t), x = try await parte(r, "word/document.xml")
+        #expect(!x.textoXML.contains("MARCA") && x.contains("<a:blip "), "El texto girado va como imagen y no entre los renglones")
+        #expect(x.contains("w:vertAlign w:val=\"superscript\""))
+        let margen = try #require(try Regex("<w:pgMar[^>]*w:left=\"(\\d+)\"").firstMatch(in: x)?[1].substring).flatMap { Int($0) }
+        #expect(abs((margen ?? 0) - 1440) < 60, "La imagen del borde no corre el margen: \(margen ?? 0)")
+        #expect(try await parte(r, "word/settings.xml").contains("evenAndOddHeaders"))
+    }
+
     @Test func cifrasDeLaFactura() async throws {
         let t = try Taller("cifras")
         let hoja = try await parte(convertida(Self.muestra("factura"), .pdfAExcel, t), "xl/worksheets/sheet1.xml")

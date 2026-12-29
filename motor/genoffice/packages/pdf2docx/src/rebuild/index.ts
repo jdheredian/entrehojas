@@ -3,6 +3,11 @@
  * the exportDocxBytes() pattern from apps/markdown (buildBlankDocx → parseDocx
  * → saveDocx). Unit conventions per docx-engine: lengths in twips (pt × 20),
  * font sizes in half-points, image display sizes in CSS px (pt × 96/72).
+ *
+ * Archivo modificado para App PDF: un espacio ancho sale como tabulación
+ * (applyTabs) y una tabla sin bordes conserva las líneas que traía. El margen
+ * izquierdo sale del grueso del texto (textLeft), los superíndices se escriben
+ * como tales y las páginas pares e impares pueden tener encabezados distintos.
  */
 // relative import (not the @genoffice/docx-engine package name): in a git
 // worktree node_modules is a symlink into the main checkout, and a bare
@@ -33,6 +38,7 @@ import type {
   TableParagraph,
   TextboxContentParagraph,
 } from '../../../docx-engine/src/index'
+import type { Rect } from '../geometry'
 import type { FurnitureHf } from '../analyze/furniture'
 import { rowBoundaries } from '../analyze/panels'
 import { detectCellHAlign } from '../analyze/table'
@@ -41,6 +47,7 @@ import { applyOutputFontSubstitutions } from './fontmap'
 import { rectWidth, rectHeight, rectCenterX, rectUnionAll, approxEq } from '../geometry'
 import type {
   CardRegion,
+  CellRule,
   FloatPlacement,
   ImageBlock,
   IrPage,
@@ -152,6 +159,31 @@ function clampMargin(pt: number, maxPt = MARGIN_MAX_PT): number {
   return Math.min(maxPt, Math.max(MARGIN_MIN_PT, pt))
 }
 
+/** un renglón que sobresale del margen hasta esto no lo corre (App PDF) */
+const OUTDENT_MAX_PT = 20
+/** el margen de una página es donde empieza al menos esta parte de su texto */
+const LEFT_EDGE_SHARE = 0.15
+/** y el del documento, el que ya se ve en esta parte de sus páginas */
+const PAGE_LEFT_SHARE = 0.1
+
+/**
+ * El número de una nota al pie o de una lista puede quedar unos puntos por fuera
+ * del margen. Si ese renglón fijara el margen, todo el documento se correría a la
+ * izquierda, así que aquí se da el borde del grueso del texto (App PDF).
+ */
+function textLeft(page: IrPage, block: PageBlock): number {
+  if (block.kind !== 'text') return block.box.x0
+  const texts = page.blocks.filter((b) => b.kind === 'text')
+  const total = texts.reduce((h, b) => h + rectHeight(b.box), 0)
+  let edge = Infinity
+  for (const t of texts) {
+    if (t.box.x0 >= edge) continue
+    const here = texts.filter((b) => Math.abs(b.box.x0 - t.box.x0) <= 2).reduce((h, b) => h + rectHeight(b.box), 0)
+    if (here >= LEFT_EDGE_SHARE * total) edge = t.box.x0
+  }
+  return edge - block.box.x0 <= OUTDENT_MAX_PT ? edge : block.box.x0
+}
+
 /** One section from page 1's geometry; margins hug the content across all pages. */
 function computeGeometry(pages: IrPage[]): PageGeometry {
   const first = pages[0]
@@ -170,7 +202,9 @@ function computeGeometry(pages: IrPage[]): PageGeometry {
     block.kind === 'image' &&
     block.float !== undefined &&
     (block.box.y1 <= 0.12 * page.heightPt || block.box.y0 >= 0.88 * page.heightPt)
+  const pageLefts: number[] = []
   for (const page of pages) {
+    let pageLeft = Infinity
     for (const block of page.blocks) {
       if (!isEdgeBandFloat(block, page)) {
         // A block PAST the page edge is an off-page artifact, not a margin
@@ -179,19 +213,29 @@ function computeGeometry(pages: IrPage[]): PageGeometry {
         // image bleeding off one page widened the text column for the whole
         // document (margins are the min across all pages) and re-wrapped every
         // paragraph. Only on-page content measures a horizontal margin.
-        if (block.box.x0 >= 0) left = Math.min(left, block.box.x0)
-        if (block.box.x1 <= page.widthPt) right = Math.min(right, page.widthPt - block.box.x1)
+        // la imagen de un texto girado al borde (la marca de arXiv) va fija en su
+        // sitio y no dice dónde empieza el texto (App PDF)
+        const pinnedArt = block.kind === 'image' && block.synthetic && block.float !== undefined
+        if (block.box.x0 >= 0 && !pinnedArt) pageLeft = Math.min(pageLeft, Math.max(block.box.x0, textLeft(page, block)))
+        if (block.box.x1 <= page.widthPt && !pinnedArt) right = Math.min(right, page.widthPt - block.box.x1)
       }
       top = Math.min(top, page.heightPt - block.box.y1)
       bottom = Math.min(bottom, block.box.y0)
     }
+    if (Number.isFinite(pageLeft)) pageLefts.push(pageLeft)
+  }
+  // una sola página con renglones que sobresalen no corre las demás (App PDF)
+  pageLefts.sort((a, b) => a - b)
+  if (pageLefts.length > 0) {
+    const usual = pageLefts[Math.floor(pageLefts.length * PAGE_LEFT_SHARE)]!
+    left = usual - pageLefts[0]! <= OUTDENT_MAX_PT ? usual : pageLefts[0]!
   }
   // horizontal margins hug the measured content even when deep (P16 C): a
   // right-half column layout (Chromium print) has a true ~278pt left margin,
   // and capping it at 1.5in shifts every paragraph 170pt left. The cap only
   // guards against degenerate content (≥10% of the width must remain).
   const hMaxPt = Math.max(MARGIN_MAX_PT, widthPt * 0.48)
-  let marginLeftPt = clampMargin(left, hMaxPt)
+  const marginLeftPt = clampMargin(left, hMaxPt)
   let marginRightPt = clampMargin(right, hMaxPt)
   // a deep-hugged margin reproduces a narrow source column EXACTLY, and
   // substituted fonts wrap a hair wider — the opposite margin funds the
@@ -200,7 +244,8 @@ function computeGeometry(pages: IrPage[]): PageGeometry {
   if (marginLeftPt > MARGIN_MAX_PT) {
     marginRightPt = Math.max(MARGIN_MIN_PT, marginRightPt - WRAP_HEADROOM_PT)
   } else if (marginRightPt > MARGIN_MAX_PT) {
-    marginLeftPt = Math.max(MARGIN_MIN_PT, marginLeftPt - WRAP_HEADROOM_PT)
+    // del mismo lado, para que el texto siga empezando donde estaba (App PDF)
+    marginRightPt -= WRAP_HEADROOM_PT
   }
   const marginBottomPt = Math.max(BOTTOM_MARGIN_FLOOR_PT, clampMargin(bottom) - BOTTOM_SLACK_PT)
   const section: SectionSettings = {
@@ -300,6 +345,7 @@ function runFromSpan(span: Span): Run {
     if (isEastAsianScript(span.script)) run.font = span.fontFamily
     else run.fontAscii = span.fontFamily
   }
+  if (span.raised !== undefined) run.vertAlign = span.raised === 'up' ? 'superscript' : 'subscript'
   if (span.dir === 'rtl') {
     run.rtl = true
     run.fontCs = span.fontFamily || RTL_FALLBACK_CS_FONT[span.script] || 'Traditional Arabic'
@@ -327,6 +373,7 @@ const sameRunStyle = (a: Run, b: Run): boolean =>
   a.strike === b.strike &&
   a.highlight === b.highlight &&
   a.color === b.color &&
+  a.vertAlign === b.vertAlign &&
   a.sizeHalfPoints === b.sizeHalfPoints &&
   a.font === b.font &&
   a.fontAscii === b.fontAscii &&
@@ -375,6 +422,40 @@ function paragraphRuns(block: TextBlock): Run[] {
     for (const span of line.spans) pushRun(runs, runFromSpan(span))
   }
   return runs
+}
+
+/** un texto que termina a esta distancia del borde derecho se pega a él (pt) */
+const RIGHT_EDGE_TOL_PT = 4
+
+/**
+ * Cambia cada espacio ancho por una tabulación, con su parada en el mismo sitio
+ * de la página. El último texto se alinea a la derecha si ahí terminaba.
+ */
+function applyTabs(
+  block: TextBlock,
+  column: { x0: number; widthPt: number },
+  runs: Run[],
+  format: ParaFormat,
+): void {
+  const spans = block.lines[0]?.spans ?? []
+  if (block.lines.length !== 1 || block.list || block.dir === 'rtl' || !spans.some((s) => s.tabX !== undefined)) return
+  runs.length = 0
+  const stops: NonNullable<ParaFormat['tabStops']> = []
+  const lastTab = spans.findLastIndex((s) => s.tabX !== undefined)
+  for (const [i, span] of spans.entries()) {
+    if (span.tabX !== undefined && i > 0) {
+      const last = runs[runs.length - 1]!
+      last.text = `${last.text.trimEnd()}\t`
+      const right = i === lastTab && column.x0 + column.widthPt - block.box.x1 <= RIGHT_EDGE_TOL_PT
+      stops.push({
+        val: right ? 'right' : 'left',
+        pos: Math.round((right ? column.widthPt : span.tabX - column.x0) * PT_TO_TWIPS),
+      })
+    }
+    pushRun(runs, runFromSpan(span))
+  }
+  format.tabStops = stops
+  delete format.align
 }
 
 // ── explicit paragraph spacing (P5) ──
@@ -554,6 +635,7 @@ function textBlockToSave(
   pageIndex: number,
   numbering: ListNumbering,
   heightScale = 1,
+  column?: { x0: number; widthPt: number },
 ): SaveBlock {
   const format = blockFormat(block, heightScale)
   if (pageBreakBefore) format.pageBreakBefore = true
@@ -613,6 +695,7 @@ function textBlockToSave(
   }
   if (spacingPt > 0) format.spaceBefore = Math.round(spacingPt * PT_TO_TWIPS)
   const generated: GeneratedBlock = { type: 'paragraph', runs: paragraphRuns(block) }
+  if (column) applyTabs(block, column, generated.runs, format)
   if (block.list) {
     // real docx list item: the marker regenerates from the numbering part,
     // and the numbering level's own indent applies
@@ -976,6 +1059,13 @@ function tableToSave(
             ...(cell.softEdges.bottom ? { bottom: NO_BORDER } : {}),
           }
         }
+        if (cell.rules) {
+          const line = (r: CellRule) => ({ style: 'single', szEighths: Math.max(2, Math.round(r.widthPt * 8)), color: r.color })
+          tc.borders = {
+            ...(cell.rules.top ? { top: line(cell.rules.top) } : {}),
+            ...(cell.rules.bottom ? { bottom: line(cell.rules.bottom) } : {}),
+          }
+        }
         return tc
       })
     }),
@@ -997,12 +1087,16 @@ function tableToSave(
   return { kind: 'xml', xml: generateTableModelXml(model) }
 }
 
-function imageAlign(block: ImageBlock, geo: PageGeometry, pageWidthPt: number): NewImage['align'] {
-  const bodyLeft = geo.marginLeftPt
-  const bodyRight = pageWidthPt - geo.marginRightPt
+function imageAlign(block: ImageBlock, geo: PageGeometry, pageWidthPt: number, column?: Rect): NewImage['align'] {
+  const bodyLeft = column?.x0 ?? geo.marginLeftPt
+  const bodyRight = column?.x1 ?? pageWidthPt - geo.marginRightPt
   const tol = Math.max(6, geo.contentWidthPt * 0.02)
   if (approxEq(rectCenterX(block.box), (bodyLeft + bodyRight) / 2, 2 * tol)) return 'center'
-  if (block.box.x1 >= bodyRight - tol && block.box.x0 > bodyLeft + tol) return 'right'
+  const rightGap = bodyRight - block.box.x1
+  const leftGap = block.box.x0 - bodyLeft
+  // en un libro el margen de las páginas pares no es el de las impares, y una
+  // fórmula con su número al borde queda a unos puntos de él (App PDF)
+  if (leftGap > tol && (rightGap <= tol || rightGap < 0.25 * leftGap)) return 'right'
   return 'left'
 }
 
@@ -1026,6 +1120,7 @@ function imageToSave(
   pageWidthPt: number,
   spacingBeforePt = 0,
   heightScale = 1,
+  column?: Rect,
 ): SaveBlock {
   const boxW = Math.max(1, rectWidth(block.box))
   const boxH = Math.max(1, rectHeight(block.box))
@@ -1037,7 +1132,7 @@ function imageToSave(
     mime: block.mime,
     widthPx: Math.max(1, Math.round(displayW * PT_TO_PX)),
     heightPx: Math.max(1, Math.round(displayH * PT_TO_PX)),
-    align: imageAlign(block, geo, pageWidthPt),
+    align: imageAlign(block, geo, pageWidthPt, column),
     paraSpacing: imageParaSpacing(spacingBeforePt),
   }
   return { kind: 'image', image }
@@ -1350,6 +1445,9 @@ interface FurnitureHfSave {
   footer?: HeaderFooter
   headerFirst?: HeaderFooter
   footerFirst?: HeaderFooter
+  headerEven?: HeaderFooter
+  footerEven?: HeaderFooter
+  evenAndOddHeaders?: boolean
   titlePg?: boolean
 }
 
@@ -1400,21 +1498,28 @@ function furnitureHfToSave(slots: readonly FurnitureHf[], geo: PageGeometry): Fu
   const tops = bandOf('top')
   const bottoms = bandOf('bottom')
   const out: FurnitureHfSave = {}
-  const header = hfOf(tops)
-  const footer = hfOf(bottoms)
+  const header = hfOf(tops.filter((s) => s.parity !== 'even'))
+  const footer = hfOf(bottoms.filter((s) => s.parity !== 'even'))
+  if (slots.some((s) => s.parity !== undefined)) {
+    out.evenAndOddHeaders = true
+    const headerEven = hfOf(tops.filter((s) => s.parity !== 'odd'))
+    const footerEven = hfOf(bottoms.filter((s) => s.parity !== 'odd'))
+    if (headerEven) out.headerEven = headerEven
+    if (footerEven) out.footerEven = footerEven
+  }
   // the whole band's rendered height (its exact lines stacked) must stay
   // inside the margin, or the header/footer pushes the body and pagination
   const bandHeightTwips = (band: readonly FurnitureHf[]) =>
     band.reduce((t, s) => t + Math.ceil(s.fontSizePt * HF_LINE_FACTOR * PT_TO_TWIPS), 0)
-  if (header) {
-    out.header = header
+  if (header) out.header = header
+  if (footer) out.footer = footer
+  if (tops.length > 0) {
     // the topmost line's TOP from the page top, clamped as above
     const distPt = Math.min(...tops.map((s) => Math.max(0, s.edgeDistPt - s.fontSizePt)))
     const capTwips = Math.max(0, geo.section.marginTop - bandHeightTwips(tops))
     geo.section.headerDist = Math.min(Math.round(distPt * PT_TO_TWIPS), capTwips)
   }
-  if (footer) {
-    out.footer = footer
+  if (bottoms.length > 0) {
     const distPt = Math.min(...bottoms.map((s) => Math.max(0, s.edgeDistPt - s.fontSizePt)))
     const capTwips = Math.max(0, geo.section.marginBottom - bandHeightTwips(bottoms))
     geo.section.footerDist = Math.min(Math.round(distPt * PT_TO_TWIPS), capTwips)
@@ -2372,6 +2477,7 @@ export function pagesToSaveBlocks(
                       page.index,
                       numbering,
                       heightScale,
+                      { x0: colBasePt, widthPt: columnWidthsPt(section, geo)[ci] ?? geo.contentWidthPt },
                     ),
             )
             lastWasTable = false
@@ -2402,7 +2508,7 @@ export function pagesToSaveBlocks(
               blocks.push(pageBreakParagraph(imageSpacingPt))
               imageSpacingPt = 0
             }
-            blocks.push(imageToSave(block, geo, page.widthPt, imageSpacingPt, heightScale))
+            blocks.push(imageToSave(block, geo, page.widthPt, imageSpacingPt, heightScale, section.columns.length > 1 ? column.box : undefined))
             lastWasTable = false
           }
           needBreak = false
@@ -2586,6 +2692,9 @@ export async function rebuildDocx(pages: IrPage[], opts: RebuildOptions = {}): P
     ...(hf?.footer !== undefined ? { footer: hf.footer } : {}),
     ...(hf?.headerFirst !== undefined ? { headerFirst: hf.headerFirst } : {}),
     ...(hf?.footerFirst !== undefined ? { footerFirst: hf.footerFirst } : {}),
+    ...(hf?.headerEven !== undefined ? { headerEven: hf.headerEven } : {}),
+    ...(hf?.footerEven !== undefined ? { footerEven: hf.footerEven } : {}),
+    ...(hf?.evenAndOddHeaders === true ? { evenAndOddHeaders: true } : {}),
     ...(hf?.titlePg === true ? { titlePg: true } : {}),
     ...(hf !== undefined ? { hfAllSections: true } : {}),
   })

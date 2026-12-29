@@ -8,7 +8,8 @@
  * spacing so the box's vertical rhythm matches the source page.
  *
  * Archivo modificado para App PDF: un renglón que termina en palabra partida
- * conserva su guion, porque aquí cada renglón se queda donde estaba.
+ * conserva su guion, porque aquí cada renglón se queda donde estaba. También
+ * escribe los superíndices y los subíndices como tales.
  */
 import { rectHeight } from '../geometry'
 import type { Span, TextBlock } from '../ir'
@@ -28,6 +29,10 @@ export interface TextBlockOptions {
   hardBreaks?: boolean
 }
 
+/** cuánto sube el número de una nota (%) y a qué parte de su tamaño lo dibuja PowerPoint */
+const NOTE_BASELINE = 30
+const NOTE_SHRINK = 2 / 3
+
 function runFromSpan(span: Span, scale: number): TextRun | null {
   // invisible source text (PDF Tr 3/7): pptx has no w:vanish equivalent, and
   // painting it would ink hidden watermarks onto the slide — dropped
@@ -40,6 +45,11 @@ function runFromSpan(span: Span, scale: number): TextRun | null {
   if (span.fontSize > 0) run.fontSize = span.fontSize * scale
   if (span.fontFamily) run.fontFamily = span.fontFamily
   run.color = `#${span.color || '000000'}`
+  // el número de una nota al pie va arriba. PowerPoint achica solo lo que sube, así que se pide el tamaño completo
+  if (span.noteRef !== undefined) {
+    run.baseline = NOTE_BASELINE
+    if (run.fontSize !== undefined) run.fontSize /= NOTE_SHRINK
+  } else if (span.raised !== undefined) run.baseline = span.raised === 'up' ? NOTE_BASELINE : -25
   if (span.highlight) run.highlight = `#${span.highlight}`
   if (span.charSpacingPt !== undefined && span.charSpacingPt !== 0) {
     run.letterSpacing = span.charSpacingPt * scale
@@ -56,7 +66,8 @@ const sameRunStyle = (a: TextRun, b: TextRun): boolean =>
   a.fontFamily === b.fontFamily &&
   a.color === b.color &&
   a.highlight === b.highlight &&
-  a.letterSpacing === b.letterSpacing
+  a.letterSpacing === b.letterSpacing &&
+  a.baseline === b.baseline
 
 function pushRun(runs: TextRun[], run: TextRun): void {
   const last = runs[runs.length - 1]

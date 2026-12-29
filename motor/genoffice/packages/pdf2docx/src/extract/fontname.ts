@@ -31,10 +31,11 @@ const splitCamel = (s: string): string => s.replace(/([a-z0-9])([A-Z])/g, '$1 $2
  * esto Word pone otra más ancha o más angosta y los renglones cambian.
  */
 const METRIC_TWINS: Array<[RegExp, string]> = [
-  [/^(tex ?gyre ?termes|nimbus ?rom|liberation ?serif|tinos|times ?lt|times$)/i, 'Times New Roman'],
-  [/^(tex ?gyre ?heros|nimbus ?san|liberation ?sans(?! ?narrow)|arimo)/i, 'Arial'],
-  [/^(tex ?gyre ?cursor|nimbus ?mon|liberation ?mono|cousine)/i, 'Courier New'],
-  [/^(tex ?gyre ?pagella|ur ?w?palladio)/i, 'Palatino Linotype'],
+  // "TeXGyreTermes" llega como "Te XGyre Termes", porque los espacios se ponen antes de cada mayúscula
+  [/^(te ?x ?gyre ?termes|linux ?libertine|libertinus ?serif|nimbus ?rom|liberation ?serif|tinos|times ?lt|times$)/i, 'Times New Roman'],
+  [/^(te ?x ?gyre ?heros|linux ?biolinum|libertinus ?sans|nimbus ?san|liberation ?sans(?! ?narrow)|arimo)/i, 'Arial'],
+  [/^(te ?x ?gyre ?cursor|nimbus ?mon|liberation ?mono|cousine)/i, 'Courier New'],
+  [/^(te ?x ?gyre ?pagella|ur ?w?palladio)/i, 'Palatino Linotype'],
   [/^carlito/i, 'Calibri'],
   [/^caladea/i, 'Cambria'],
 ]
