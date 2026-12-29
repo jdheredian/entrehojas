@@ -25,7 +25,7 @@ extension Funcion {
         case .dividir: tr("Separa un PDF en varios. Los archivos quedan juntos en una carpeta nueva.")
         case .organizar: tr("Arrastra las páginas para ordenarlas. Escoge una o varias para girarlas, quitarlas o sacarlas aparte.")
         case .recortar: tr("Marca en la página lo que quieres conservar.")
-        case .editarTexto: tr("Haz clic en un renglón para cambiarlo.")
+        case .editarTexto: tr("Cambia un renglón, o agrega texto, imágenes, formas y resaltados.")
         case .numerar: tr("Escribe el número en cada página.")
         case .marcaDeAgua: tr("Pone un texto o una imagen en todas las páginas.")
         case .formularios: tr("Llena los campos con un clic o agrega campos nuevos.")

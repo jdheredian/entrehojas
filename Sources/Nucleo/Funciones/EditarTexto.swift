@@ -105,11 +105,13 @@ public enum EditarTexto {
         public var punto: CGPoint
         public var texto: String
         public var tamano: Double
-        public init(pagina: Int, punto: CGPoint, texto: String, tamano: Double) {
+        public var color: [Double]
+        public init(pagina: Int, punto: CGPoint, texto: String, tamano: Double, color: [Double] = [0, 0, 0]) {
             self.pagina = pagina
             self.punto = punto
             self.texto = texto
             self.tamano = tamano
+            self.color = color
         }
     }
 
@@ -120,16 +122,16 @@ public enum EditarTexto {
         return LectorDeRenglones(doc).leer(paginas[pagina], p)
     }
 
-    public static func aplicar(_ url: URL, _ cambios: [Cambio], _ agregados: [Agregado], en carpeta: URL?) throws -> Resultado {
-        guard !cambios.isEmpty || !agregados.isEmpty else { throw ErrorPDF("Todavía no has cambiado ningún texto.") }
-        let (datos, avisos) = try editar(url, cambios, agregados)
+    public static func aplicar(_ url: URL, _ cambios: [Cambio], _ agregados: [Agregado], _ figuras: [Figura] = [], en carpeta: URL?) throws -> Resultado {
+        guard !cambios.isEmpty || !agregados.isEmpty || !figuras.isEmpty else { throw ErrorPDF("Todavía no has hecho ningún cambio.") }
+        let (datos, avisos) = try editar(url, cambios, agregados, figuras)
         let salida = Archivos.salida(para: url, sufijo: Funcion.editarTexto.sufijo, en: carpeta)
         try Archivos.guardar(datos, en: salida)
         return Resultado(archivos: [salida], avisos: avisos)
     }
 
     /// El PDF con los cambios, sin guardarlo. Sirve para mostrar cómo va quedando.
-    public static func editar(_ url: URL, _ cambios: [Cambio], _ agregados: [Agregado]) throws -> (datos: Data, avisos: [String]) {
+    public static func editar(_ url: URL, _ cambios: [Cambio], _ agregados: [Agregado], _ figuras: [Figura] = []) throws -> (datos: Data, avisos: [String]) {
         let doc = try Archivos.abrirEstructura(url), paginas = doc.paginas()
         var avisos: Set<String> = []
         for (i, grupo) in Dictionary(grouping: cambios, by: \.pagina) {
@@ -137,10 +139,13 @@ public enum EditarTexto {
             b.limpiar(paginas[i])
             guard !b.dudoso else { throw ErrorPDF("El texto de la página \(i + 1) usa una codificación que no se puede editar.") }
         }
-        let tocadas = Set(cambios.map(\.pagina) + agregados.map(\.pagina)).sorted()
+        let tocadas = Set(cambios.map(\.pagina) + agregados.map(\.pagina) + figuras.map(\.pagina)).sorted()
         try doc.superponer(en: tocadas.map { paginas[$0] }) { ctx, _, k in
-            // Se dibuja en las coordenadas internas de la página.
-            ctx.concatenate(doc.deVistaAPagina(paginas[tocadas[k]]).inverted())
+            let aVista = doc.deVistaAPagina(paginas[tocadas[k]]).inverted()
+            // Las figuras van primero, para que un texto nuevo se pueda poner encima de una forma rellena.
+            for f in figuras where f.pagina == tocadas[k] { try f.dibujar(ctx, aVista) }
+            // El texto se dibuja en las coordenadas internas de la página.
+            ctx.concatenate(aVista)
             for c in cambios where c.pagina == tocadas[k] && !c.nuevo.isEmpty {
                 let r = c.renglon, l = Marcas.linea(c.nuevo, r.ctFont, r.cgColor)
                 let limpio = r.fuente.split(separator: "+").last.map(String.init) ?? r.fuente, usada = CTFontCopyPostScriptName(r.ctFont) as String
@@ -153,10 +158,10 @@ public enum EditarTexto {
                 ctx.restoreGState()
             }
             for a in agregados where a.pagina == tocadas[k] {
-                let f = CTFontCreateWithName("Helvetica" as CFString, a.tamano, nil)
+                let f = CTFontCreateWithName("Helvetica" as CFString, a.tamano, nil), color = CGColor(srgbRed: a.color[0], green: a.color[1], blue: a.color[2], alpha: 1)
                 for (n, renglon) in a.texto.components(separatedBy: "\n").enumerated() {
                     ctx.textPosition = CGPoint(x: a.punto.x, y: a.punto.y - Double(n) * a.tamano * 1.2)
-                    CTLineDraw(Marcas.linea(renglon, f, CGColor(gray: 0, alpha: 1)), ctx)
+                    CTLineDraw(Marcas.linea(renglon, f, color), ctx)
                 }
             }
         }

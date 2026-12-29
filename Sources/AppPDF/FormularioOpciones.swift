@@ -55,13 +55,25 @@ struct FormularioOpciones: View {
             Picker("", selection: $o.division) {
                 Text("Cada tantas páginas").tag(Opciones.Division.cadaTantas)
                 Text("Por rangos").tag(Opciones.Division.rangos)
+                Text("Donde aparece un texto").tag(Opciones.Division.texto)
+                Text("Por los capítulos del índice").tag(Opciones.Division.indice)
+                Text("En cada página en blanco").tag(Opciones.Division.blancas)
             }
             .pickerStyle(.radioGroup).labelsHidden()
         }
-        if o.division == .cadaTantas {
+        switch o.division {
+        case .cadaTantas:
             Campo(nombre: tr("Páginas por archivo")) { entero($o.cadaTantas, o.cadaTantas == 1 ? tr("página") : tr("páginas"), 1...9999) }
-        } else {
+        case .rangos:
             Campo(nombre: tr("Rangos"), ayuda: tr("Cada rango queda en un archivo. Por ejemplo, 1-3, 5, 8-10.")) { TextField("1-3, 5, 8-10", text: $o.rangos) }
+        case .texto:
+            Campo(nombre: tr("Texto con el que empieza cada archivo"), ayuda: tr("Por ejemplo, Factura No. o Empleado: con sus dos puntos. Las páginas seguidas con el mismo número o nombre quedan juntas, y ese dato va en el nombre del archivo.")) {
+                TextField("Factura No.", text: $o.textoDivision)
+            }
+        case .indice:
+            Text("Usa el índice que trae el PDF, el que se ve al lado de las páginas. No es la página con la tabla de contenido.").font(.letra(11.5)).foregroundStyle(Estilo.suave)
+        case .blancas:
+            Text("Sirve cuando se escanean varios documentos seguidos con una hoja en blanco entre ellos. Las hojas en blanco no se guardan.").font(.letra(11.5)).foregroundStyle(Estilo.suave)
         }
     }
 

@@ -43,23 +43,43 @@ public enum Paginas {
 
     static func dividir(_ url: URL, _ o: Opciones, en carpeta: URL?, _ progreso: Progreso) throws -> Resultado {
         let doc = try Archivos.abrir(url), n = doc.pageCount
-        let grupos: [[Int]]
+        let partes: [PorContenido.Parte]
         switch o.division {
         case .cadaTantas:
             let paso = max(1, o.cadaTantas)
-            grupos = stride(from: 0, to: n, by: paso).map { Array($0..<min($0 + paso, n)) }
+            partes = stride(from: 0, to: n, by: paso).map { .init(paginas: Array($0..<min($0 + paso, n))) }
         case .rangos:
-            grupos = try Archivos.rangos(o.rangos, total: n)
-            guard !grupos.isEmpty else { throw ErrorPDF("Escribe qué páginas van en cada archivo, por ejemplo 1-3, 4-10.") }
+            partes = try Archivos.rangos(o.rangos, total: n).map { .init(paginas: $0) }
+            guard !partes.isEmpty else { throw ErrorPDF("Escribe qué páginas van en cada archivo, por ejemplo 1-3, 4-10.") }
+        case .texto:
+            let buscado = o.textoDivision.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !buscado.isEmpty else { throw ErrorPDF("Escribe el texto con el que empieza cada archivo.") }
+            partes = PorContenido.porTexto(buscado, (0..<n).map { doc.page(at: $0)?.string ?? "" })
+            guard partes.count > 1 || partes[0].nombre != nil else {
+                throw ErrorPDF("\"\(buscado)\" no divide a \(url.lastPathComponent), porque no aparece o solo está en la primera página. Si es un escaneado, usa primero Reconocer texto.")
+            }
+        case .indice:
+            partes = PorContenido.porIndice(doc)
+            guard partes.count > 1 else { throw ErrorPDF("\(url.lastPathComponent) no trae un índice con capítulos. Prueba a dividirlo donde aparece un texto, por ejemplo Capítulo.") }
+        case .blancas:
+            var blancas: Set<Int> = []
+            for i in 0..<n {
+                try progreso.paso(i, de: n)
+                if autoreleasepool(invoking: { PorContenido.esBlanca(doc.page(at: i)!) }) { blancas.insert(i) }
+            }
+            partes = PorContenido.porBlancas(n, blancas)
+            guard !blancas.isEmpty, !partes.isEmpty else { throw ErrorPDF("\(url.lastPathComponent) no tiene páginas en blanco que separen sus partes.") }
         }
         // Los archivos quedan juntos en una carpeta nueva para no llenar la de origen.
         let base = url.deletingPathExtension().lastPathComponent
         let dentro = Archivos.libre(carpeta ?? url.deletingLastPathComponent(), tr("\(base) (dividido)"), "")
         try FileManager.default.createDirectory(at: dentro, withIntermediateDirectories: true)
         var archivos: [URL] = []
-        for (i, g) in grupos.enumerated() {
-            try progreso.paso(i, de: grupos.count)
-            let nombre = g.count == 1 ? tr("\(base) pág. \(g[0] + 1)") : tr("\(base) págs. \(g[0] + 1)-\(g.last! + 1)")
+        for (i, parte) in partes.enumerated() {
+            try progreso.paso(i, de: partes.count)
+            let g = parte.paginas
+            let nombre = parte.nombre.map { "\(base) \(PorContenido.paraArchivo($0))" }
+                ?? (g.count == 1 ? tr("\(base) pág. \(g[0] + 1)") : tr("\(base) págs. \(g[0] + 1)-\(g.last! + 1)"))
             let salida = Archivos.libre(dentro, nombre, "pdf")
             try Archivos.guardar(try armar([doc], g.map { PaginaPuesta(indice: $0) }), en: salida)
             archivos.append(salida)

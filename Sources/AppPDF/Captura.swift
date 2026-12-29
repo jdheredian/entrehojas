@@ -45,6 +45,8 @@ enum Captura {
         let manos = Manos(modelo: modelo, v: v, carpeta: carpeta)
         if pedidas?.contains("gestos1") ?? false { await manos.marcarYEscribir() }
         if pedidas?.contains("gestos2") ?? false { await manos.organizarYLlenar() }
+        if pedidas?.contains("gestos3") ?? false { await manos.buscarYDibujar() }
+        if pedidas?.contains("gestos4") ?? false { await manos.detectarCampos() }
         if let escaneado = e["ESCANEADO"] { await manos.escanear(URL(fileURLWithPath: escaneado)) }
         modelo.destino = nil
         NSApp.terminate(nil)
@@ -145,6 +147,46 @@ private struct Manos {
         await arrastrar([CGPoint(x: 500, y: 200), CGPoint(x: 600, y: 210), CGPoint(x: 760, y: 224)])
         await correr()
         await foto("gesto-formularios")
+    }
+
+    private func clic(_ x: Double, _ y: Double) async {
+        raton(.leftMouseDown, CGPoint(x: x, y: y))
+        raton(.leftMouseUp, CGPoint(x: x, y: y))
+        try? await Task.sleep(for: .milliseconds(400))
+    }
+
+    func buscarYDibujar() async {
+        await abrir(.censurar)
+        await clic(910, 290)
+        try? await Task.sleep(for: .milliseconds(1200))
+        await foto("gesto-buscar-datos")
+        await correr()
+        await foto("gesto-censurar-datos")
+
+        await abrir(.editarTexto)
+        await clic(887, 263)
+        await arrastrar([CGPoint(x: 360, y: 134), CGPoint(x: 420, y: 140), CGPoint(x: 520, y: 150)])
+        await clic(887, 286)
+        await arrastrar((0...40).map { i in CGPoint(x: 380 + Double(i) * 6, y: 260 + 40 * sin(Double(i) / 4)) })
+        await clic(887, 308)
+        await arrastrar([CGPoint(x: 380, y: 400), CGPoint(x: 500, y: 380), CGPoint(x: 640, y: 350)])
+        await clic(887, 330)
+        await arrastrar([CGPoint(x: 380, y: 450), CGPoint(x: 450, y: 480), CGPoint(x: 560, y: 520)])
+        await clic(887, 353)
+        await arrastrar([CGPoint(x: 600, y: 450), CGPoint(x: 700, y: 480), CGPoint(x: 780, y: 520)])
+        try? await Task.sleep(for: .milliseconds(500))
+        await foto("gesto-dibujar")
+        await correr()
+        await foto("gesto-dibujar-guardado")
+    }
+
+    func detectarCampos() async {
+        await abrir(.formularios)
+        await clic(939, 361)
+        try? await Task.sleep(for: .milliseconds(800))
+        await foto("gesto-detectar-campos")
+        await correr()
+        await foto("gesto-detectar-guardado")
     }
 
     /// Entrega un archivo como lo hace el iPhone al escanear.

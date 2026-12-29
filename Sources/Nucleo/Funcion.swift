@@ -18,7 +18,7 @@ public enum Funcion: String, CaseIterable, Codable, Identifiable, Sendable {
         case .dividir: tr("Dividir PDF")
         case .organizar: tr("Organizar páginas")
         case .recortar: tr("Recortar márgenes")
-        case .editarTexto: tr("Editar texto")
+        case .editarTexto: tr("Editar PDF")
         case .numerar: tr("Numerar páginas")
         case .marcaDeAgua: tr("Poner marca de agua")
         case .formularios: tr("Llenar y crear formularios")
@@ -88,7 +88,7 @@ public enum Funcion: String, CaseIterable, Codable, Identifiable, Sendable {
 
 /// Lo que se puede escoger en cada función. Cada una usa solo lo suyo.
 public struct Opciones: Codable, Equatable, Sendable {
-    public enum Division: String, Codable, CaseIterable, Sendable { case cadaTantas, rangos }
+    public enum Division: String, Codable, CaseIterable, Sendable { case cadaTantas, rangos, texto, indice, blancas }
     public enum Lugar: String, Codable, CaseIterable, Sendable {
         case arribaIzquierda, arribaCentro, arribaDerecha, abajoIzquierda, abajoCentro, abajoDerecha
     }
@@ -100,6 +100,7 @@ public struct Opciones: Codable, Equatable, Sendable {
     public var division = Division.cadaTantas
     public var cadaTantas = 1
     public var rangos = ""
+    public var textoDivision = ""
 
     public var margenArriba = 0.0, margenAbajo = 0.0, margenIzquierda = 0.0, margenDerecha = 0.0
 
@@ -143,7 +144,7 @@ public struct Opciones: Codable, Equatable, Sendable {
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
-        case division, cadaTantas, rangos, margenArriba, margenAbajo, margenIzquierda, margenDerecha
+        case division, cadaTantas, rangos, textoDivision, margenArriba, margenAbajo, margenIzquierda, margenDerecha
         case lugar, formatoNumero, primerNumero, desdePagina, tamanoNumero
         case textoMarca, imagenMarca, opacidad, giroMarca, tamanoMarca, mosaico, marcaDebajo
         case compresion, formatoImagen, puntosPorPulgada, soloImagenesDentro, hoja, margenHoja, ocrEnTodas, idiomaDocumento, versionPdfA

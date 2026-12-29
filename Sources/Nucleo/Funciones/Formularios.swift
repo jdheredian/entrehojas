@@ -10,11 +10,14 @@ public enum Formularios {
     }
 
     @discardableResult
-    public static func agregar(_ tipo: Tipo, a doc: PDFDocument, pagina: Int, zona: CGRect) -> PDFAnnotation? {
+    public static func agregar(_ tipo: Tipo, a doc: PDFDocument, pagina: Int, zona: CGRect, nombre: String? = nil) -> PDFAnnotation? {
         guard let p = doc.page(at: pagina) else { return nil }
         let usados = Set(campos(doc).compactMap(\.fieldName))
-        var i = 1
-        while usados.contains("Campo \(i)") { i += 1 }
+        let base = nombre ?? "Campo"
+        var i = nombre == nil ? 1 : 0
+        // El primero con ese rótulo lo lleva tal cual, y los que se repiten llevan un número.
+        func conNumero() -> String { i == 0 ? base : "\(base) \(i)" }
+        while usados.contains(conNumero()) { i += i == 0 ? 2 : 1 }
         let a = PDFAnnotation(bounds: zona, forType: .widget, withProperties: nil)
         switch tipo {
         case .texto:
@@ -29,7 +32,7 @@ public enum Formularios {
             a.buttonWidgetState = .offState
         }
         // El nombre va después del tipo, porque PDFKit lo cambia por "text0" al fijar el tipo.
-        a.fieldName = "Campo \(i)"
+        a.fieldName = conNumero()
         a.backgroundColor = NSColor(white: 0.95, alpha: 1)
         let borde = PDFBorder()
         borde.lineWidth = 0.5

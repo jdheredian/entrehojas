@@ -5,7 +5,7 @@ import SwiftUI
 
 /// Una zona marcada sobre una página, en sus coordenadas internas.
 struct Marca: Equatable {
-    enum Clase { case censura, zona, renglon, cambio, quitado, agregado }
+    enum Clase { case censura, zona, renglon, quitado, agregado }
     var pagina: Int
     var rect: CGRect
     var clase: Clase
@@ -13,7 +13,8 @@ struct Marca: Equatable {
 
 /// Muestra un PDF y deja marcar zonas o tocar un punto. Las marcas nunca se guardan en el archivo.
 struct LienzoPDF: NSViewRepresentable {
-    enum Modo { case leer, zona, punto }
+    /// En `zona` un clic sin arrastrar también cuenta como tocar un punto.
+    enum Modo { case leer, zona, punto, linea, lapiz }
 
     let documento: PDFDocument
     var marcas: [Marca] = []
@@ -21,6 +22,8 @@ struct LienzoPDF: NSViewRepresentable {
     var irA: Int?
     var alMarcar: (Int, CGRect) -> Void = { _, _ in }
     var alTocar: (Int, CGPoint) -> Void = { _, _ in }
+    /// Los dos extremos de una línea o todos los puntos de un trazo a mano.
+    var alTrazar: (Int, [CGPoint]) -> Void = { _, _ in }
 
     final class Memoria {
         var puestas: [(PDFPage, PDFAnnotation)] = []
@@ -41,7 +44,7 @@ struct LienzoPDF: NSViewRepresentable {
 
     func updateNSView(_ v: VistaPDF, context: Context) {
         let m = context.coordinator
-        (v.modo, v.alMarcar, v.alTocar) = (modo, alMarcar, alTocar)
+        (v.modo, v.alMarcar, v.alTocar, v.alTrazar) = (modo, alMarcar, alTocar, alTrazar)
         if v.document !== documento {
             // Al cambiar una versión por otra del mismo documento, se queda en el mismo punto de la página.
             let lugar = v.currentDestination, i = lugar?.page.flatMap { v.document?.index(for: $0) }, escala = v.scaleFactor, propia = !v.autoScales
@@ -61,7 +64,6 @@ struct LienzoPDF: NSViewRepresentable {
                 switch x.clase {
                 case .censura: (a.color, a.interiorColor) = (.black, .black)
                 case .zona, .renglon: (a.color, a.interiorColor) = (acento, acento.withAlphaComponent(0.1))
-                case .cambio: (a.color, a.interiorColor) = (acento.withAlphaComponent(0.35), nil)
                 case .quitado: (a.color, a.interiorColor) = (.clear, NSColor(srgbRed: 0.85, green: 0.2, blue: 0.15, alpha: 0.25))
                 case .agregado: (a.color, a.interiorColor) = (.clear, NSColor(srgbRed: 0.05, green: 0.6, blue: 0.35, alpha: 0.25))
                 }
@@ -79,7 +81,9 @@ final class VistaPDF: PDFView {
     var modo = LienzoPDF.Modo.leer { didSet { if modo != oldValue { window?.invalidateCursorRects(for: self) } } }
     var alMarcar: (Int, CGRect) -> Void = { _, _ in }
     var alTocar: (Int, CGPoint) -> Void = { _, _ in }
+    var alTrazar: (Int, [CGPoint]) -> Void = { _, _ in }
     private var inicio: NSPoint?
+    private var recorrido: [NSPoint] = []
     private let guia = CAShapeLayer()
 
     override func hitTest(_ p: NSPoint) -> NSView? {
@@ -92,24 +96,33 @@ final class VistaPDF: PDFView {
     }
 
     override func resetCursorRects() {
-        if modo == .leer { super.resetCursorRects() } else { addCursorRect(bounds, cursor: modo == .zona ? .crosshair : .pointingHand) }
+        if modo == .leer { super.resetCursorRects() } else { addCursorRect(bounds, cursor: modo == .punto ? .pointingHand : .crosshair) }
     }
 
     override func mouseDown(with e: NSEvent) {
         guard modo != .leer else { return super.mouseDown(with: e) }
         window?.makeFirstResponder(self)
         inicio = convert(e.locationInWindow, from: nil)
-        guard modo == .zona else { return }
+        recorrido = [inicio!]
+        guard modo != .punto else { return }
         wantsLayer = true
-        guia.fillColor = NSColor(Estilo.acento).withAlphaComponent(0.15).cgColor
+        guia.fillColor = modo == .zona ? NSColor(Estilo.acento).withAlphaComponent(0.15).cgColor : nil
         guia.strokeColor = NSColor(Estilo.acento).cgColor
         guia.actions = ["path": NSNull()]
         layer?.addSublayer(guia)
     }
 
     override func mouseDragged(with e: NSEvent) {
-        guard modo == .zona, let a = inicio else { return super.mouseDragged(with: e) }
-        guia.path = CGPath(rect: rect(a, convert(e.locationInWindow, from: nil)), transform: nil)
+        guard modo != .leer, let a = inicio else { return super.mouseDragged(with: e) }
+        let b = convert(e.locationInWindow, from: nil)
+        switch modo {
+        case .zona: guia.path = CGPath(rect: rect(a, b), transform: nil)
+        case .linea: guia.path = Figura.camino([a, b])
+        case .lapiz:
+            recorrido.append(b)
+            guia.path = Figura.camino(recorrido)
+        default: break
+        }
     }
 
     override func mouseUp(with e: NSEvent) {
@@ -119,9 +132,14 @@ final class VistaPDF: PDFView {
         guia.path = nil
         let b = convert(e.locationInWindow, from: nil)
         guard let p = page(for: a, nearest: true), let i = document?.index(for: p) else { return }
-        if modo == .punto { return alTocar(i, convert(a, to: p)) }
-        let r = convert(rect(a, b), to: p).intersection(p.bounds(for: .cropBox))
-        if r.width > 3, r.height > 3 { alMarcar(i, r) }
+        switch modo {
+        case .linea: if hypot(a.x - b.x, a.y - b.y) > 3 { alTrazar(i, [convert(a, to: p), convert(b, to: p)]) }
+        case .lapiz: if recorrido.count > 1 { alTrazar(i, recorrido.map { convert($0, to: p) }) }
+        case .zona:
+            let r = convert(rect(a, b), to: p).intersection(p.bounds(for: .cropBox))
+            if r.width > 3, r.height > 3 { alMarcar(i, r) } else if hypot(a.x - b.x, a.y - b.y) < 4 { alTocar(i, convert(a, to: p)) }
+        default: alTocar(i, convert(a, to: p))
+        }
     }
 
     private func rect(_ a: NSPoint, _ b: NSPoint) -> NSRect { NSRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(a.x - b.x), height: abs(a.y - b.y)) }

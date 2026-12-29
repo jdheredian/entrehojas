@@ -74,14 +74,7 @@ public enum Firmar {
             ctx.setLineCap(.round)
             ctx.setLineJoin(.round)
             for t in trazos where !t.isEmpty {
-                let p = t.map { CGPoint(x: c.minX + $0.x * c.width, y: c.minY + $0.y * c.height) }
-                ctx.move(to: p[0])
-                if p.count == 1 { ctx.addLine(to: p[0]) }
-                // Cada punto se une con el siguiente por una curva que pasa por la mitad, para que no se vean esquinas.
-                for i in 1..<max(1, p.count) {
-                    ctx.addQuadCurve(to: CGPoint(x: (p[i - 1].x + p[i].x) / 2, y: (p[i - 1].y + p[i].y) / 2), control: p[i - 1])
-                }
-                if p.count > 1 { ctx.addLine(to: p.last!) }
+                ctx.addPath(Figura.camino(t.map { CGPoint(x: c.minX + $0.x * c.width, y: c.minY + $0.y * c.height) }))
                 ctx.strokePath()
             }
         case .imagen(let url):

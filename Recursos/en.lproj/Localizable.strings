@@ -50,6 +50,21 @@
 "%@ se hace desde su propia ventana." = "%@ is done from its own window.";
 
 /* Censurar */
+"Buscar datos personales" = "Find personal data";
+"Nombres" = "Names";
+"Correos" = "Email addresses";
+"Teléfonos" = "Phone numbers";
+"Cédulas y NIT" = "ID and tax numbers";
+"Tarjetas y cuentas" = "Cards and accounts";
+"Direcciones" = "Addresses";
+"Buscar" = "Search";
+"Buscando" = "Searching";
+"No se encontró ninguno. Si es un escaneado, usa primero Reconocer texto." = "None were found. If this is a scan, use Recognize Text first.";
+"Quita la marca de los que no quieras censurar. La búsqueda puede dejar pasar alguno, así que revisa las páginas." = "Uncheck the ones you do not want to redact. The search can miss some, so check the pages.";
+"pág. %lld" = "p. %lld";
+"pág. %lld, %lld veces" = "p. %lld, %lld times";
+"También puedes arrastrar sobre la página para marcar una zona. Un clic en una zona marcada la quita." = "You can also drag over the page to mark an area. Click a marked area to remove it.";
+"Quitar todas" = "Remove All";
 "No se pudo censurar la página %lld." = "Could not redact page %lld.";
 "Quedó texto debajo de la censura, así que no se guardó nada." = "Some text was left under the redaction, so nothing was saved.";
 "No se pudo comprobar la censura, así que no se guardó nada." = "The redaction could not be checked, so nothing was saved.";
@@ -57,7 +72,6 @@
 "Páginas que quedaron como imagen, porque su texto no se podía borrar por partes: %@." = "Pages saved as images, because their text could not be deleted in parts: %@.";
 "El PDF está dañado. Usa primero Reparar." = "The PDF is damaged. Use Repair first.";
 "Marca primero lo que hay que censurar." = "Mark what has to be redacted first.";
-"También puedes arrastrar sobre la página para marcar una zona." = "You can also drag over the page to mark an area.";
 "La copia pierde también los metadatos, los adjuntos y las etiquetas de accesibilidad, porque pueden repetir lo censurado." = "The copy also loses its metadata, attachments and accessibility tags, because they can repeat the redacted content.";
 "Marcar un texto en todo el documento" = "Mark a text in the whole document";
 "Nombre, número o frase" = "Name, number or phrase";
@@ -68,7 +82,6 @@
 "Sin zonas marcadas" = "No areas marked";
 "1 zona marcada" = "1 area marked";
 "%lld zonas marcadas" = "%lld areas marked";
-"Quitar la última" = "Remove Last";
 
 /* Comparar */
 "No se pudo armar el informe." = "Could not build the report.";
@@ -113,11 +126,26 @@
 "Permitir imprimir" = "Allow printing";
 "Permitir copiar el texto" = "Allow copying text";
 
-/* Editar texto */
-"Todavía no has cambiado ningún texto." = "You have not changed any text yet.";
+/* Editar */
+"Todavía no has hecho ningún cambio." = "You have not made any changes yet.";
+"Cambiar un renglón" = "Change a line of text";
+"Agregar texto" = "Add text";
+"Resaltar" = "Highlight";
+"Dibujar a mano" = "Draw freehand";
+"Línea" = "Line";
+"Rectángulo" = "Rectangle";
+"Óvalo" = "Oval";
+"Color" = "Color";
+"Grosor" = "Thickness";
+"Relleno" = "Filled";
+"Haz clic en el renglón que quieres cambiar." = "Click the line you want to change.";
+"Arrastra sobre el texto que quieres resaltar." = "Drag over the text you want to highlight.";
+"Arrastra de un extremo de la línea al otro." = "Drag from one end of the line to the other.";
+"Dibuja sobre la página." = "Draw on the page.";
+"Arrastra en la página el espacio que ocupa." = "Drag on the page to draw the space it takes.";
+"Escoge primero la imagen." = "Choose the image first.";
 "El texto de la página %lld usa una codificación que no se puede editar." = "The text on page %lld uses an encoding that cannot be edited.";
 "La letra %@ no está instalada y se usó %@." = "The font %@ is not installed and %@ was used.";
-"Agregar un texto nuevo" = "Add new text";
 "Texto del renglón" = "Text of the line";
 "Escribe primero el texto que quieres agregar." = "Type the text you want to add first.";
 "Escribe y después haz clic en la página" = "Type, then click on the page";
@@ -198,6 +226,18 @@
 "Cada rango queda en un archivo. Por ejemplo, 1-3, 5, 8-10." = "Each range becomes one file. For example, 1-3, 5, 8-10.";
 "Cada tantas páginas" = "Every few pages";
 "Por rangos" = "By ranges";
+"Donde aparece un texto" = "Where a text appears";
+"Por los capítulos del índice" = "By the chapters of the outline";
+"En cada página en blanco" = "At each blank page";
+"Texto con el que empieza cada archivo" = "Text that starts each file";
+"Factura No." = "Invoice No.";
+"Por ejemplo, Factura No. o Empleado: con sus dos puntos. Las páginas seguidas con el mismo número o nombre quedan juntas, y ese dato va en el nombre del archivo." = "For example, Invoice No. or Employee: with its colon. Consecutive pages with the same number or name stay together, and that value goes in the file name.";
+"Usa el índice que trae el PDF, el que se ve al lado de las páginas. No es la página con la tabla de contenido." = "Uses the outline inside the PDF, the one shown next to the pages. It is not the page with the table of contents.";
+"Sirve cuando se escanean varios documentos seguidos con una hoja en blanco entre ellos. Las hojas en blanco no se guardan." = "Useful when several documents are scanned together with a blank sheet between them. The blank sheets are not saved.";
+"Escribe el texto con el que empieza cada archivo." = "Enter the text that starts each file.";
+"\"%@\" no divide a %@, porque no aparece o solo está en la primera página. Si es un escaneado, usa primero Reconocer texto." = "\"%@\" does not split %@, because it does not appear or is only on the first page. If it is a scan, use Recognize Text first.";
+"%@ no trae un índice con capítulos. Prueba a dividirlo donde aparece un texto, por ejemplo Capítulo." = "%@ has no outline with chapters. Try splitting it where a text appears, for example Chapter.";
+"%@ no tiene páginas en blanco que separen sus partes." = "%@ has no blank pages separating its parts.";
 "página" = "page";
 "páginas" = "pages";
 "Lo recortado deja de verse, pero sigue en el archivo. Para borrar información usa Censurar." = "What you crop is hidden but stays in the file. To delete information, use Redact.";
@@ -324,8 +364,8 @@
 "Unir PDF" = "Merge PDF";
 "Dividir PDF" = "Split PDF";
 "Organizar páginas" = "Organize Pages";
+"Editar PDF" = "Edit PDF";
 "Recortar márgenes" = "Crop Margins";
-"Editar texto" = "Edit Text";
 "Numerar páginas" = "Number Pages";
 "Poner marca de agua" = "Add Watermark";
 "Llenar y crear formularios" = "Fill and Create Forms";
@@ -383,7 +423,7 @@
 "Separa un PDF en varios. Los archivos quedan juntos en una carpeta nueva." = "Splits a PDF into several. The files are saved together in a new folder.";
 "Arrastra las páginas para ordenarlas. Escoge una o varias para girarlas, quitarlas o sacarlas aparte." = "Drag the pages to reorder them. Select one or more to rotate, remove or extract them.";
 "Marca en la página lo que quieres conservar." = "Mark on the page what you want to keep.";
-"Haz clic en un renglón para cambiarlo." = "Click a line to change it.";
+"Cambia un renglón, o agrega texto, imágenes, formas y resaltados." = "Change a line of text, or add text, images, shapes and highlights.";
 "Escribe el número en cada página." = "Writes the number on each page.";
 "Pone un texto o una imagen en todas las páginas." = "Puts a text or an image on every page.";
 "Llena los campos con un clic o agrega campos nuevos." = "Click the fields to fill them in, or add new ones.";
@@ -455,14 +495,21 @@
 "%lld de %lld, %lld s" = "%lld of %lld, %lld s";
 
 /* Formularios */
+"Quitar campo" = "Remove field";
+"Haz clic en el campo que quieres quitar." = "Click the field you want to remove.";
+"Formulario sin campos" = "Form without fields";
+"Busca los renglones, los cuadros vacíos y las casillas, y los convierte en campos." = "Finds the blank lines, empty boxes and checkboxes, and turns them into fields.";
+"Detectar campos" = "Detect Fields";
+"No se encontraron espacios para llenar." = "No spaces to fill in were found.";
+"Campos nuevos: %lld. Revisa las páginas. Los que sobren se quitan con Quitar campo." = "New fields: %lld. Check the pages. Delete the extra ones with Remove field.";
 "Fijos quiere decir que lo escrito pasa a ser parte de la página y ya no se puede cambiar." = "Fixed means that what you typed becomes part of the page and can no longer be changed.";
 "Herramienta" = "Tool";
 "Haz clic en un campo para escribir." = "Click a field to type.";
 "Arrastra en la página el espacio del campo." = "Drag on the page to draw the space for the field.";
 "Dejar los campos fijos al guardar" = "Fix the fields when saving";
-"Llenar" = "Fill In";
-"Agregar campo de texto" = "Add Text Field";
-"Agregar casilla" = "Add Checkbox";
+"Llenar" = "Fill in";
+"Agregar campo de texto" = "Add text field";
+"Agregar casilla" = "Add checkbox";
 
 /* Organizar páginas */
 "Extraer a un PDF aparte" = "Extract to a Separate PDF";
