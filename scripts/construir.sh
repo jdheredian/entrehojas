@@ -12,6 +12,7 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$(swift build -c "$modo" --show-bin-path)/AppPDF" "$app/Contents/MacOS/AppPDF"
 cp -R Recursos/Fuentes "$app/Contents/Resources/Fuentes"
+if [[ -d Recursos/Motor ]]; then cp -R Recursos/Motor "$app/Contents/Resources/Motor"; fi
 cp Recursos/Info.plist "$app/Contents/Info.plist"
 
 # Firma local, con las mismas restricciones que exige Apple para distribuir. No necesita cuenta de desarrollador.

@@ -28,9 +28,10 @@ enum Captura {
             await foto(v, carpeta, f.rawValue)
         }
         if pedidas?.contains("correr") ?? true {
-            modelo.seccion = .funcion(.numerar)
+            let f = e["CORRER"].flatMap(Funcion.init(rawValue:)) ?? .numerar
+            modelo.seccion = .funcion(f)
             try? await Task.sleep(for: .milliseconds(200))
-            modelo.correr(.numerar)
+            modelo.correr(f)
             while modelo.trabajo.corriendo { try? await Task.sleep(for: .milliseconds(50)) }
             await foto(v, carpeta, "terminado")
         }

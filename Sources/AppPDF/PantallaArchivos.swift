@@ -80,7 +80,7 @@ struct PantallaArchivos: View {
     @Environment(Modelo.self) private var modelo
 
     private var motivo: String? {
-        if [.pdfAWord, .pdfAExcel, .pdfAPowerPoint].contains(funcion) { return "Todavía no funciona. Falta incluir el motor de conversión en la app." }
+        if [.pdfAWord, .pdfAExcel, .pdfAPowerPoint].contains(funcion), !Motor.incluido { return "Todavía no funciona. Falta incluir el motor de conversión en la app." }
         if funcion == .officeAPdf, Externo.libreOffice.ruta == nil { return "LibreOffice no está instalado. Se instala en la Terminal con: \(Externo.libreOffice.comoInstalar)" }
         if funcion == .pdfAMarkdown, Externo.docling.ruta == nil { return "Docling no está instalado. Se instala en la Terminal con: \(Externo.docling.comoInstalar). Si ya lo tienes en un proyecto, escógelo en Ajustes." }
         if funcion == .pdfAPdfA, Externo.ghostscript.ruta == nil { return "Ghostscript no está instalado. Se instala en la Terminal con: \(Externo.ghostscript.comoInstalar)" }

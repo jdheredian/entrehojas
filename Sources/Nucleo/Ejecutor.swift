@@ -69,7 +69,7 @@ public enum Ejecutor {
         case .ocr: return try Ocr.reconocer(url, o, en: c, p)
         case .traducir: return try await Traducir.traducir(url, o, en: c, p)
         case .resumir: return try await Resumir.resumir(url, en: c, p)
-        case .pdfAWord, .pdfAExcel, .pdfAPowerPoint: throw ErrorPDF("El motor que convierte a \(f.nombre.dropFirst(6)) todavía no está incluido en la app.")
+        case .pdfAWord, .pdfAExcel, .pdfAPowerPoint: return try await AOffice.convertir(url, f, en: c, p)
         case .organizar, .editarTexto, .formularios, .comparar, .firmar, .censurar: throw ErrorPDF("\(f.nombre) se hace desde su propia ventana.")
         }
     }

@@ -1,0 +1,20 @@
+{
+  "name": "motor-app-pdf",
+  "private": true,
+  "type": "module",
+  "description": "Conversor de GenOffice empaquetado para App PDF",
+  "scripts": {
+    "empacar": "node empacar.mjs",
+    "probar": "node --test pruebas/*.test.ts"
+  },
+  "dependencies": {
+    "@embedpdf/pdfium": "2.15.1",
+    "bidi-js": "1.0.3",
+    "fast-xml-parser": "5.12.1",
+    "jszip": "3.10.1",
+    "utif2": "4.1.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}

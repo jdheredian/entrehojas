@@ -11,6 +11,9 @@ enum Filtros {
         return inflar(d.dropFirst(2), ventana: -15) ?? Data()
     }
 
+    /// Sin el encabezado zlib, como van los datos dentro de un ZIP.
+    static func inflarCrudo(_ d: Data) -> Data? { inflar(d, ventana: -15) }
+
     private static func inflar(_ d: Data, ventana: Int32) -> Data? {
         var z = z_stream()
         guard inflateInit2_(&z, ventana, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size)) == Z_OK else { return nil }
@@ -35,13 +38,13 @@ enum Filtros {
         return salida
     }
 
-    static func desinflar(_ d: Data) -> Data {
+    static func desinflar(_ d: Data, nivel: Int32 = 9) -> Data {
         var n = compressBound(uLong(d.count))
         var salida = Data(count: Int(n))
         let r = salida.withUnsafeMutableBytes { s in
             d.withUnsafeBytes { e in
                 compress2(s.bindMemory(to: Bytef.self).baseAddress!, &n,
-                          e.bindMemory(to: Bytef.self).baseAddress ?? UnsafePointer(bitPattern: 1)!, uLong(d.count), 9)
+                          e.bindMemory(to: Bytef.self).baseAddress ?? UnsafePointer(bitPattern: 1)!, uLong(d.count), nivel)
             }
         }
         precondition(r == Z_OK, "zlib no pudo comprimir")

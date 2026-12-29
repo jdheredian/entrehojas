@@ -111,6 +111,10 @@ public enum Imagenes {
         return ctx.makeImage()
     }
 
+    static func abrir(_ d: Data) -> CGImage? {
+        CGImageSourceCreateWithData(d as CFData, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }
+    }
+
     static func lienzo(_ w: Int, _ h: Int, gris: Bool = false) -> CGContext? {
         CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: gris ? w : w * 4,
                   space: gris ? CGColorSpaceCreateDeviceGray() : CGColorSpace(name: CGColorSpace.sRGB)!,

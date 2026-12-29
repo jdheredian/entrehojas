@@ -8,6 +8,18 @@ public enum Ocr {
         var texto: String
         /// De 0 a 1 sobre la página, con el origen abajo a la izquierda.
         var caja: CGRect
+        var confianza: Double
+    }
+
+    /// Qué parte de la imagen es casi blanca. En un documento escaneado es casi toda y en una foto, poca.
+    static func papel(_ img: CGImage) -> Double {
+        guard let c = Imagenes.lienzo(200, 200, gris: true) else { return 1 }
+        c.setFillColor(gray: 1, alpha: 1)
+        c.fill(CGRect(x: 0, y: 0, width: 200, height: 200))
+        c.draw(img, in: CGRect(x: 0, y: 0, width: 200, height: 200))
+        guard let p = c.data?.assumingMemoryBound(to: UInt8.self) else { return 1 }
+        let blancos = (0..<200).reduce(0) { n, y in n + (0..<200).filter { p[y * c.bytesPerRow + $0] >= 235 }.count }
+        return Double(blancos) / 40000
     }
 
     static func leer(_ img: CGImage) throws -> [Renglon] {
@@ -17,7 +29,7 @@ public enum Ocr {
         pedido.recognitionLanguages = ["es-ES", "en-US"]
         try VNImageRequestHandler(cgImage: img).perform([pedido])
         return (pedido.results ?? []).compactMap { r in
-            r.topCandidates(1).first.map { Renglon(texto: $0.string, caja: r.boundingBox) }
+            r.topCandidates(1).first.map { Renglon(texto: $0.string, caja: r.boundingBox, confianza: Double($0.confidence)) }
         }
     }
 
