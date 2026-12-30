@@ -43,6 +43,7 @@ extension Funcion {
         case .reparar: tr("Recupera un PDF que no abre o que perdió páginas.")
         case .ocr: tr("Deja buscar y copiar el texto de un documento escaneado.")
         case .proteger: tr("Pide una contraseña para abrir el PDF.")
+        case .cambiarClave: tr("Guarda una copia con otra contraseña. Hay que saber la actual.")
         case .desbloquear: tr("Guarda una copia sin contraseña. Hay que saber la contraseña.")
         case .firmar: tr("Pon tu firma en la página. Con un certificado, la firma se puede verificar.")
         case .censurar: tr("Borra del archivo lo que marques. No se puede recuperar en la copia.")
@@ -62,6 +63,7 @@ extension Funcion {
         case .reparar: tr("Reparar")
         case .ocr: tr("Reconocer texto")
         case .proteger: tr("Poner contraseña")
+        case .cambiarClave: tr("Cambiar contraseña")
         case .desbloquear: tr("Quitar contraseña")
         case .firmar: tr("Firmar")
         case .censurar: tr("Censurar")
@@ -95,7 +97,7 @@ struct PantallaArchivos: View {
                     if let motivo {
                         Text(motivo).foregroundStyle(Estilo.error).textSelection(.enabled).layoutPriority(1)
                     }
-                    ListaArchivos(ordenable: [.unir, .imagenesAPdf].contains(funcion))
+                    ListaArchivos(ordenable: funcion.junta, enTodos: !funcion.junta)
                 }
                 if FormularioOpciones.tiene(funcion) {
                     ScrollView { FormularioOpciones(funcion: funcion, o: Bindable(modelo).opciones).padding(.vertical, 2) }
@@ -111,6 +113,8 @@ struct PantallaArchivos: View {
 
 struct ListaArchivos: View {
     var ordenable = false
+    /// La función hace lo mismo en cada archivo de la lista.
+    var enTodos = false
     @Environment(Modelo.self) private var modelo
     @State private var elegidos: Set<URL> = []
     @State private var encima = false
@@ -118,18 +122,21 @@ struct ListaArchivos: View {
     var body: some View {
         @Bindable var modelo = modelo
         let utiles = modelo.utiles, sobran = modelo.archivos.count - utiles.count
+        let fallas = if case .bien(let r) = modelo.trabajo.fin { r.fallas } else { [Falla]() }
         VStack(alignment: .leading, spacing: 8) {
             Group {
                 if utiles.isEmpty {
                     VStack(spacing: 10) {
                         Text("Arrastra aquí los archivos").font(.letra(15, .medium))
-                        Text("También puedes arrastrar una carpeta.").foregroundStyle(Estilo.suave)
+                        Text(enTodos ? "Con varios archivos o una carpeta, el cambio se hace en todos." : "También puedes arrastrar una carpeta.").foregroundStyle(Estilo.suave)
                         Button("Escoger archivos…") { modelo.escogerArchivos() }.buttonStyle(BotonSimple())
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     List(selection: $elegidos) {
-                        ForEach(utiles, id: \.self) { FilaArchivo(url: $0, posicion: ordenable ? (utiles.firstIndex(of: $0) ?? 0) + 1 : nil) }
+                        ForEach(utiles, id: \.self) { u in
+                            FilaArchivo(url: u, posicion: ordenable ? (utiles.firstIndex(of: u) ?? 0) + 1 : nil, falla: fallas.first { $0.archivo == u }?.mensaje)
+                        }
                             .onMove { de, a in
                                 var x = utiles
                                 x.move(fromOffsets: de, toOffset: a)
@@ -169,6 +176,8 @@ struct ListaArchivos: View {
 struct FilaArchivo: View {
     let url: URL
     var posicion: Int?
+    /// Por qué no se pudo procesar en el último trabajo.
+    var falla: String?
     @State private var detalle = ""
 
     var body: some View {
@@ -176,11 +185,11 @@ struct FilaArchivo: View {
             if let posicion { Text("\(posicion)").monospacedDigit().foregroundStyle(Estilo.suave).frame(width: 22, alignment: .trailing) }
             Text(url.lastPathComponent).lineLimit(1).truncationMode(.middle)
             Spacer()
-            Text(detalle).font(.letra(12)).monospacedDigit().foregroundStyle(Estilo.suave)
+            Text(falla == nil ? detalle : tr("No se procesó")).font(.letra(12)).monospacedDigit().foregroundStyle(falla == nil ? Estilo.suave : Estilo.error).lineLimit(1).fixedSize()
         }
         .padding(.vertical, 3)
         .listRowBackground(Color.clear)
-        .help(url.path)
+        .help(falla ?? url.path)
         .task(id: url) {
             let u = url
             detalle = await Task.detached {
@@ -230,11 +239,18 @@ struct BarraAccion: View {
         switch fin {
         case .bien(let r):
             HStack(spacing: 8) {
-                Text(r.archivos.count == 1 ? "Quedó en \(r.archivos[0].lastPathComponent)" : "Quedaron \(r.archivos.count) archivos en \(r.archivos[0].deletingLastPathComponent().lastPathComponent)")
-                    .font(.letra(13, .medium)).lineLimit(1).truncationMode(.middle)
+                Text(donde(r.archivos))
+                    .font(.letra(13, .medium)).lineLimit(1).truncationMode(r.archivos.count == 1 ? .middle : .tail)
                 if r.archivos.count == 1 { Button("Abrir") { NSWorkspace.shared.open(r.archivos[0]) }.buttonStyle(BotonSimple()) }
                 Button("Mostrar en Finder") { NSWorkspace.shared.activateFileViewerSelecting(r.archivos) }.buttonStyle(BotonSimple())
-                if r.archivos.allSatisfy({ $0.pathExtension == "pdf" }) {
+                if !r.fallas.isEmpty {
+                    Button("Dejar solo los que faltan") {
+                        modelo.archivos = r.fallas.map(\.archivo)
+                        modelo.trabajo.fin = nil
+                    }
+                    .buttonStyle(BotonSimple())
+                    .help("Quita de la lista los que ya se hicieron, por ejemplo para probar otra contraseña en los demás")
+                } else if r.archivos.allSatisfy({ $0.pathExtension == "pdf" }) {
                     Button("Seguir con el resultado") {
                         modelo.archivos = r.archivos
                         modelo.trabajo.fin = nil
@@ -246,6 +262,12 @@ struct BarraAccion: View {
         case .mal(let s): Aviso(texto: s, color: Estilo.error)
         case nil: EmptyView()
         }
+    }
+
+    private func donde(_ archivos: [URL]) -> String {
+        if archivos.count == 1 { return tr("Quedó en \(archivos[0].lastPathComponent)") }
+        let carpetas = Set(archivos.map { $0.deletingLastPathComponent() })
+        return carpetas.count == 1 ? tr("Quedaron \(archivos.count) archivos en \(carpetas.first!.lastPathComponent)") : tr("Quedaron \(archivos.count) archivos en \(carpetas.count) carpetas")
     }
 
     private func escogerDestino() {

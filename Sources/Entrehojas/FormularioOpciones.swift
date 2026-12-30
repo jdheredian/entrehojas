@@ -27,6 +27,7 @@ struct FormularioOpciones: View {
             case .pdfAImagenes: imagenes
             case .pdfAPdfA: pdfA
             case .proteger: proteger
+            case .cambiarClave: cambiarClave
             case .desbloquear: if !enFlujo { clave(tr("Contraseña del PDF"), nil) }
             case .traducir: SelectorIdiomas(o: $o)
             case .resumir: ModeloResumen(o: $o)
@@ -217,7 +218,19 @@ struct FormularioOpciones: View {
     }
 
     @ViewBuilder private var proteger: some View {
-        if !enFlujo { clave(tr("Contraseña"), tr("Hasta 32 letras sin tilde ni eñe, números y signos. Si la olvidas, el PDF no se puede abrir.")) }
+        if !enFlujo { clave(tr("Contraseña"), Self.reglasClave) }
+        permisos
+    }
+
+    @ViewBuilder private var cambiarClave: some View {
+        clave(tr("Contraseña actual"), nil)
+        Campo(nombre: tr("Contraseña nueva"), ayuda: Self.reglasClave) { SecureField("", text: $o.claveNueva) }
+        permisos
+    }
+
+    private static let reglasClave = tr("Hasta 32 letras sin tilde ni eñe, números y signos. Si la olvidas, el PDF no se puede abrir.")
+
+    @ViewBuilder private var permisos: some View {
         Toggle("Permitir imprimir", isOn: $o.permitirImprimir)
         Toggle("Permitir copiar el texto", isOn: $o.permitirCopiar)
     }

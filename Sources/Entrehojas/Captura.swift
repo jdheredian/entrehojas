@@ -22,6 +22,7 @@ enum Captura {
         v.setContentSize(NSSize(width: Double(e["ANCHO"] ?? "") ?? 1180, height: 760))
         await foto(v, carpeta, "vacia")
         modelo.agregar((e["ARCHIVOS"] ?? "").split(separator: ":").map { URL(fileURLWithPath: String($0)) })
+        (modelo.opciones.clave, modelo.opciones.claveNueva) = (e["CLAVE"] ?? "", e["CLAVENUEVA"] ?? "")
         let pedidas = e["FUNCIONES"]?.split(separator: ",").map(String.init)
         for f in Funcion.allCases where pedidas?.contains(f.rawValue) ?? true {
             modelo.seccion = .funcion(f)

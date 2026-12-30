@@ -39,26 +39,31 @@ public struct Flujograma: Codable, Equatable, Identifiable, Sendable {
 }
 
 public enum Ejecutor {
-    /// Las funciones que toman todos los archivos y devuelven uno solo.
-    private static let juntan: Set<Funcion> = [.unir, .imagenesAPdf]
-
     /// Corre una función sobre uno o varios archivos. Si uno falla, sigue con los demás y lo informa.
     public static func correr(_ f: Funcion, _ urls: [URL], _ o: Opciones, en carpeta: URL?, _ progreso: Progreso = Progreso()) async throws -> Resultado {
         guard !urls.isEmpty else { throw ErrorPDF("Agrega al menos un archivo.") }
-        if juntan.contains(f) || urls.count == 1 { return try await uno(f, urls, o, carpeta, progreso) }
-        var r = Resultado(archivos: []), fallas: [String] = []
-        for (i, url) in urls.enumerated() {
-            try progreso.paso(i, de: urls.count)
+        return try await cadaGrupo(f.junta ? [urls] : urls.map { [$0] }, progreso) { try await uno(f, $0, o, carpeta, $1) }
+    }
+
+    /// Hace lo mismo con cada grupo de archivos y reúne los resultados. Lo que falla en un grupo no detiene a los demás.
+    private static func cadaGrupo(_ grupos: [[URL]], _ progreso: Progreso, _ accion: ([URL], Progreso) async throws -> Resultado) async throws -> Resultado {
+        if grupos.count == 1 { return try await accion(grupos[0], progreso) }
+        var r = Resultado(archivos: []), motivos: [String] = []
+        for (i, g) in grupos.enumerated() {
+            try progreso.paso(i, de: grupos.count)
             do {
-                let x = try await uno(f, [url], o, carpeta, Progreso { _, _ in })
+                let x = try await accion(g, Progreso())
                 r.archivos += x.archivos
                 r.avisos += x.avisos.filter { !r.avisos.contains($0) }
-            } catch let e as ErrorPDF {
-                fallas.append(e.mensaje)
+            } catch let e as CancellationError {
+                throw e
+            } catch {
+                r.fallas.append(Falla(archivo: g[0], mensaje: error.localizedDescription))
+                if !motivos.contains(error.localizedDescription) { motivos.append(error.localizedDescription) }
             }
         }
-        guard !r.archivos.isEmpty else { throw ErrorPDF(texto: fallas.joined(separator: "\n")) }
-        r.avisos += fallas.map { tr("No se procesó: \($0)") }
+        guard !r.archivos.isEmpty else { throw ErrorPDF(texto: motivos.joined(separator: "\n")) }
+        if !r.fallas.isEmpty { r.avisos.insert(tr("No se procesaron \(r.fallas.count) de \(grupos.count) archivos. \(motivos.joined(separator: " "))"), at: 0) }
         return r
     }
 
@@ -71,6 +76,7 @@ public enum Ejecutor {
         case .numerar: return try Marcas.numerar(url, o, en: c)
         case .marcaDeAgua: return try Marcas.marcaDeAgua(url, o, en: c)
         case .proteger: return try Contrasena.proteger(url, o, en: c)
+        case .cambiarClave: return try Contrasena.cambiar(url, o, en: c)
         case .desbloquear: return try Contrasena.desbloquear(url, o, en: c)
         case .imagenesAPdf: return try Imagenes.aPdf(urls, o, en: c, p)
         case .pdfAImagenes: return try Imagenes.dePdf(url, o, en: c, p)
@@ -88,22 +94,30 @@ public enum Ejecutor {
         }
     }
 
-    /// Corre un flujo completo. Los resultados intermedios van en una carpeta temporal que se borra.
+    /// Corre un flujo completo. Cada archivo pasa por todos los pasos, salvo que uno los junte: ahí van todos a la vez.
     public static func correr(_ flujo: Flujograma, _ urls: [URL], clave: String = "", en carpeta: URL?, _ progreso: Progreso = Progreso()) async throws -> Resultado {
         guard !flujo.pasos.isEmpty else { throw ErrorPDF("El flujo no tiene pasos.") }
         guard !urls.isEmpty else { throw ErrorPDF("Agrega al menos un archivo.") }
-        return try await Externo.conCarpeta { c in
+        let juntos = flujo.pasos.contains { $0.funcion.junta }
+        return try await cadaGrupo(juntos ? [urls] : urls.map { [$0] }, progreso) { try await pasar(flujo, $0, clave, carpeta, $1) }
+    }
+
+    /// Los resultados intermedios van en una carpeta temporal que se borra.
+    private static func pasar(_ flujo: Flujograma, _ urls: [URL], _ clave: String, _ carpeta: URL?, _ progreso: Progreso) async throws -> Resultado {
+        try await Externo.conCarpeta { c in
             var actuales = urls, avisos: [String] = []
             for (i, paso) in flujo.pasos.enumerated() {
                 try progreso.paso(i, de: flujo.pasos.count)
+                // Un flujo que recibe un solo archivo se salta el paso de unir.
+                if paso.funcion == .unir, actuales.count == 1 { continue }
                 let dentro = c.appendingPathComponent("\(i)")
                 try FileManager.default.createDirectory(at: dentro, withIntermediateDirectories: true)
                 var o = paso.opciones
                 o.clave = clave
                 do {
-                    // Un flujo que recibe un solo archivo se salta el paso de unir.
-                    if paso.funcion == .unir, actuales.count == 1 { continue }
                     let r = try await correr(paso.funcion, actuales, o, en: dentro)
+                    // Si a la unión le faltara un archivo, el resultado saldría incompleto.
+                    guard r.fallas.isEmpty else { throw ErrorPDF(texto: r.avisos[0]) }
                     actuales = r.archivos
                     avisos += r.avisos
                 } catch let e as ErrorPDF {
@@ -112,8 +126,7 @@ public enum Ejecutor {
             }
             let nombre = flujo.nombre.replacingOccurrences(of: "/", with: "-")
             let salidas = try actuales.enumerated().map { i, u in
-                let origen = actuales.count == urls.count ? urls[i] : urls[0]
-                let s = Archivos.salida(para: origen, sufijo: nombre, en: carpeta)
+                let s = Archivos.salida(para: actuales.count == urls.count ? urls[i] : urls[0], sufijo: nombre, en: carpeta)
                 try Archivos.guardar(try Archivos.leer(u), en: s)
                 return s
             }

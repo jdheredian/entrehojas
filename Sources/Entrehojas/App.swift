@@ -76,7 +76,7 @@ struct BarraLateral: View {
         (tr("Convertir a PDF"), [.imagenesAPdf, .officeAPdf, .htmlAPdf]),
         (tr("Convertir desde PDF"), [.pdfAWord, .pdfAExcel, .pdfAPowerPoint, .pdfAImagenes, .pdfAMarkdown, .pdfAPdfA]),
         (tr("Archivo"), [.comprimir, .reparar]),
-        (tr("Seguridad"), [.firmar, .censurar, .proteger, .desbloquear]),
+        (tr("Seguridad"), [.firmar, .censurar, .proteger, .cambiarClave, .desbloquear]),
     ]
 
     private func coincide(_ s: String) -> Bool { busqueda.isEmpty || s.localizedStandardContains(busqueda) }

@@ -7,7 +7,7 @@ public enum Funcion: String, CaseIterable, Codable, Identifiable, Sendable {
     case imagenesAPdf, officeAPdf, htmlAPdf
     case pdfAWord, pdfAExcel, pdfAPowerPoint, pdfAImagenes, pdfAMarkdown, pdfAPdfA
     case comprimir, reparar, ocr
-    case proteger, desbloquear, firmar, censurar
+    case proteger, cambiarClave, desbloquear, firmar, censurar
     case traducir, resumir
 
     public var id: String { rawValue }
@@ -36,6 +36,7 @@ public enum Funcion: String, CaseIterable, Codable, Identifiable, Sendable {
         case .reparar: tr("Reparar")
         case .ocr: tr("Reconocer texto (OCR)")
         case .proteger: tr("Poner contraseña")
+        case .cambiarClave: tr("Cambiar contraseña")
         case .desbloquear: tr("Quitar contraseña")
         case .firmar: tr("Firmar")
         case .censurar: tr("Censurar")
@@ -60,6 +61,7 @@ public enum Funcion: String, CaseIterable, Codable, Identifiable, Sendable {
         case .reparar: tr("reparado")
         case .ocr: tr("con texto")
         case .proteger: tr("con contraseña")
+        case .cambiarClave: tr("contraseña nueva")
         case .desbloquear: tr("sin contraseña")
         case .firmar: tr("firmado")
         case .censurar: tr("censurado")
@@ -79,6 +81,9 @@ public enum Funcion: String, CaseIterable, Codable, Identifiable, Sendable {
         default: ["pdf"]
         }
     }
+
+    /// Las que toman todos los archivos y devuelven uno solo.
+    public var junta: Bool { [.unir, .imagenesAPdf].contains(self) }
 
     /// Las que reciben un PDF, devuelven un PDF y no necesitan que alguien marque algo en la página.
     public static let encadenables: [Funcion] = [
@@ -133,6 +138,7 @@ public struct Opciones: Codable, Equatable, Sendable {
 
     /// Las contraseñas no se guardan en ningún archivo.
     public var clave = ""
+    public var claveNueva = ""
     public var permitirImprimir = true
     public var permitirCopiar = true
 
@@ -154,11 +160,18 @@ public struct Opciones: Codable, Equatable, Sendable {
     }
 }
 
+/// Un archivo de la lista que no se pudo procesar y por qué.
+public struct Falla: Equatable, Sendable {
+    public let archivo: URL
+    public let mensaje: String
+}
+
 public struct Resultado: Sendable {
     public var archivos: [URL]
     /// Lo que la persona debe saber del resultado, como una página que no se pudo procesar igual que las demás.
     public var avisos: [String] = []
     public var texto: String?
+    public var fallas: [Falla] = []
 
     public init(archivos: [URL], avisos: [String] = [], texto: String? = nil) {
         self.archivos = archivos

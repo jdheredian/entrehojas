@@ -25,7 +25,7 @@ Estas decisiones están cerradas. Solo se reabren si aparece un dato nuevo, y en
 |---|---|---|
 | Unir, dividir, quitar, extraer, ordenar y rotar páginas | PDFKit | |
 | Recortar, numerar y poner marca de agua | PDFKit y Core Graphics | |
-| Proteger y desbloquear con contraseña | PDFKit | GenOffice tiene otra versión en `apps/pdf/src/main/pdf-crypt.ts` |
+| Poner, cambiar y quitar la contraseña | Lector propio | `Sources/Nucleo/Estructura/Cifrado.swift`. PDFKit pierde los adjuntos y las etiquetas de accesibilidad, así que solo revisa el resultado |
 | Formularios | PDFKit | |
 | JPG a PDF y PDF a JPG | PDFKit y Core Graphics | |
 | HTML a PDF | WebKit | |

@@ -17,8 +17,10 @@ App de Mac para trabajar con archivos PDF sin subirlos a internet. Hace en el eq
 | Convertir a PDF | Imágenes, páginas HTML guardadas y documentos de Word, Excel y PowerPoint |
 | Convertir desde PDF | Word, Excel, PowerPoint, imágenes, Markdown y PDF/A |
 | Archivo | Comprimir y reparar |
-| Seguridad | Firmar con un trazo o con un certificado, censurar, poner contraseña y quitarla |
+| Seguridad | Firmar con un trazo o con un certificado, censurar y poner, cambiar o quitar la contraseña |
 | Varios pasos | Flujos de trabajo que hacen varias funciones seguidas |
+
+La mayoría de las funciones hacen el mismo cambio en muchos archivos a la vez, por ejemplo quitarles la contraseña a todos los PDF de una carpeta. Si uno falla, la app sigue con los demás y dice cuáles faltaron. Organizar, recortar, editar, llenar formularios, firmar y censurar se hacen de a un documento, porque hay que marcar algo en la página.
 
 La app está en español y en inglés. El idioma se cambia en Ajustes y también decide cómo se leen las cifras de una tabla. En español 1.322 es mil trescientos veintidós y en inglés es uno con decimales.
 
@@ -120,6 +122,8 @@ Entrehojas merges, converts, signs and redacts PDFs on your Mac, without uploadi
 It does on your Mac what sites like iLovePDF do, with no account and no file limits. The app is available in English and Spanish.
 
 It merges, splits, organizes, crops, numbers and watermarks pages. It edits text, adds images and shapes, highlights, fills and creates forms, recognizes scanned text, compares two versions, translates and summarizes. It converts to and from Word, Excel, PowerPoint and images. It also compresses, repairs, signs, redacts and protects files.
+
+Most tools make the same change to many files at once, such as removing the password from every PDF in a folder. If one fails, the app finishes the others and tells you which ones are left.
 
 ### Install
 

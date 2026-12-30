@@ -25,6 +25,8 @@ public final class DocPDF {
     private var leidos: [Int: Obj] = [:]
     private var contenedores: [Int: [Int: Obj]] = [:]
     private var leyendo: Set<Int> = []
+    private let clave: String?
+    private var cifrado: Cifrado?
     private(set) var modificados: Set<Int> = []
     public private(set) var trailer: [String: Obj] = [:]
     private(set) var inicioXref = 0
@@ -35,7 +37,9 @@ public final class DocPDF {
 
     // MARK: Abrir
 
-    public init(_ datos: Data) throws {
+    /// Con `clave` abre también un PDF cifrado. Lo que se lea y se guarde después ya no lo está.
+    public init(_ datos: Data, clave: String? = nil) throws {
+        self.clave = clave
         b = [UInt8](datos)
         guard b.count > 20 else { throw ErrorPDF("El archivo está vacío o no es un PDF.") }
         do {
@@ -43,15 +47,28 @@ public final class DocPDF {
         } catch {
             try reconstruir()
         }
-        if trailer["Encrypt"] != nil, resolver(trailer["Encrypt"]) != .nulo {
-            throw ErrorPDF("El PDF tiene contraseña. Desbloquéalo primero.")
-        }
         if paginas().isEmpty, !reconstruido { try reconstruir() }
+    }
+
+    /// Prepara la lectura de un PDF cifrado. Va antes de buscar las páginas, porque el catálogo también puede ir cifrado.
+    private func abrirCifrado() throws {
+        guard let dic = resolver(trailer["Encrypt"]).diccionario else { return }
+        guard let clave else { throw ErrorPDF("El PDF tiene contraseña. Desbloquéalo primero.") }
+        guard let c = Cifrado(dic.mapValues(resolver), id: identificador, clave: clave) else {
+            throw ErrorPDF("La contraseña no es esa, o el PDF usa un cifrado que la app no conoce.")
+        }
+        // Lo que ya se leyó estaba cifrado, así que se vuelve a leer.
+        (cifrado, leidos, contenedores) = (c, [:], [:])
+    }
+
+    /// El valor que identifica al archivo y que entra en la cuenta de su cifrado.
+    private var identificador: Data {
+        if case .cadena(let d) = resolver(resolver(trailer["ID"]).lista?.first) { d } else { Data() }
     }
 
     /// Un documento nuevo y sin páginas.
     public init() {
-        b = []
+        (b, clave) = ([], nil)
         siguienteNumero = 3
         leidos[1] = .dic(["Type": .nombre("Catalog"), "Pages": .ref(2)])
         leidos[2] = .dic(["Type": .nombre("Pages"), "Kids": .arreglo([]), "Count": .entero(0)])
@@ -94,6 +111,7 @@ public final class DocPDF {
             if let mixto = dic["XRefStm"]?.comoEntero { pendientes.append(mixto) }
         }
         siguienteNumero = (entradas.keys.max() ?? 0) + 1
+        try abrirCifrado()
         guard resolver(resolver(trailer["Root"]).diccionario?["Pages"]).diccionario != nil else {
             throw ErrorPDF("Sin catálogo.")
         }
@@ -209,6 +227,7 @@ public final class DocPDF {
         leidos = [:]
         contenedores = [:]
         libres = []
+        cifrado = nil
         trailer = [:]
         xrefEsFlujo = false
         var q = 0
@@ -239,15 +258,16 @@ public final class DocPDF {
             var lex = Lexico(b, en: q)
             if case .dic(let d) = lex.objeto() { trailer.merge(d) { _, nuevo in nuevo } }
         }
-        for n in entradas.keys.sorted() {
-            guard case .flujo(let f) = obtener(n) else { continue }
-            if f.dic["Type"]?.comoNombre == "XRef" {
-                for k in ["Root", "Info", "Encrypt", "ID"] where trailer[k] == nil { trailer[k] = f.dic[k] }
-            }
-            if f.dic["Type"]?.comoNombre == "ObjStm" {
-                for (indice, num) in numerosDentro(de: f).enumerated() where entradas[num] == nil {
-                    entradas[num] = .comprimido(flujo: n, indice: indice)
-                }
+        let sueltos = entradas.keys.sorted()
+        for n in sueltos {
+            guard case .flujo(let f) = obtener(n), f.dic["Type"]?.comoNombre == "XRef" else { continue }
+            for k in ["Root", "Info", "Encrypt", "ID"] where trailer[k] == nil { trailer[k] = f.dic[k] }
+        }
+        try abrirCifrado()
+        for n in sueltos {
+            guard case .flujo(let f) = obtener(n), f.dic["Type"]?.comoNombre == "ObjStm" else { continue }
+            for (indice, num) in numerosDentro(de: f).enumerated() where entradas[num] == nil {
+                entradas[num] = .comprimido(flujo: n, indice: indice)
             }
         }
         siguienteNumero = (entradas.keys.max() ?? 0) + 1
@@ -277,11 +297,9 @@ public final class DocPDF {
         var o = Obj.nulo
         switch e {
         case .en(let pos):
-            if let (num, _, leido) = leerIndirecto(en: pos), num == n {
-                o = leido
-            } else if !reconstruido, let real = posicionReal(de: n), let (_, _, leido) = leerIndirecto(en: real) {
-                o = leido
-            }
+            var hallado = leerIndirecto(en: pos)
+            if hallado?.0 != n { hallado = reconstruido ? nil : posicionReal(de: n).flatMap(leerIndirecto) }
+            if let (_, gen, leido) = hallado { o = cifrado?.quitar(leido, n, gen) ?? leido }
         case .comprimido(let flujo, _):
             if contenedores[flujo] == nil {
                 guard case .flujo(let f) = obtener(flujo) else { return .nulo }
@@ -526,7 +544,9 @@ public final class DocPDF {
     // MARK: Guardar
 
     /// Escribe el documento completo. Lo que ya nadie usa no pasa al archivo nuevo.
-    public func escribir(compacto: Bool = true, version: String = "1.7") -> Data {
+    public func escribir(compacto: Bool = true, version: String = "1.7") -> Data { escribir(compacto: compacto, version: version, con: nil) }
+
+    func escribir(compacto: Bool = true, version: String = "1.7", con proteccion: Proteccion?) -> Data {
         var orden: [Int] = [], numero: [Int: Int] = [:], pila: [Int] = []
         func visitar(_ o: Obj) {
             switch o {
@@ -543,6 +563,16 @@ public final class DocPDF {
         }
         var final: [String: Obj] = [:]
         for k in ["Root", "Info", "ID"] { final[k] = trailer[k] }
+        if resolver(final["ID"]).lista?.isEmpty ?? true || (proteccion != nil && identificador.isEmpty) {
+            let id = Obj.cadena(Data((0..<16).map { _ in UInt8.random(in: 0...255) }))
+            final["ID"] = .arreglo([id, id])
+        }
+        let nuevo: Cifrado? = proteccion.map {
+            // El identificador va sin cifrar, así que no puede ser una referencia.
+            final["ID"] = .arreglo((resolver(final["ID"]).lista ?? []).map(resolver))
+            if case .cadena(let id) = final["ID"]!.lista![0] { return Cifrado($0, id: id) }
+            return Cifrado($0, id: Data())
+        }
         visitar(.dic(final))
         while let n = pila.popLast() { visitar(obtener(n)) }
 
@@ -551,10 +581,10 @@ public final class DocPDF {
         var posicion = [Int](repeating: 0, count: orden.count + 1)
         var dentro: [Int: (Int, Int)] = [:], paquete: [(Int, Obj)] = [], total = orden.count
 
-        func escribirSuelto(_ n: Int, _ o: Obj) {
+        func escribirSuelto(_ n: Int, _ o: Obj, cifrar: Bool = true) {
             if n < posicion.count { posicion[n] = salida.count } else { posicion.append(salida.count) }
             salida.append(contentsOf: "\(n) 0 obj\n".utf8)
-            o.escribir(en: &salida, numerar: traducir)
+            (cifrar ? nuevo?.poner(o, n) ?? o : o).escribir(en: &salida, numerar: traducir)
             salida.append(contentsOf: "\nendobj\n".utf8)
         }
         func cerrarPaquete() {
@@ -581,9 +611,11 @@ public final class DocPDF {
             }
         }
         cerrarPaquete()
-        if final["ID"] == nil {
-            let id = Obj.cadena(Data((0..<16).map { _ in UInt8.random(in: 0...255) }))
-            final["ID"] = .arreglo([id, id])
+        if let nuevo {
+            total += 1
+            numero[-1] = total
+            escribirSuelto(total, .dic(nuevo.dic), cifrar: false)
+            final["Encrypt"] = .ref(-1)
         }
         let inicio = salida.count
         if compacto {
@@ -603,7 +635,7 @@ public final class DocPDF {
             final["Type"] = .nombre("XRef")
             final["Size"] = .entero(total + 1)
             final["W"] = .arreglo([.entero(1), .entero(4), .entero(2)])
-            escribirSuelto(total, DocPDF.flujoComprimido(final, filas))
+            escribirSuelto(total, DocPDF.flujoComprimido(final, filas), cifrar: false)
         } else {
             salida.append(contentsOf: "xref\n0 \(total + 1)\n0000000000 65535 f \n".utf8)
             for n in 1...total { salida.append(contentsOf: String(format: "%010d 00000 n \n", posicion[n]).utf8) }

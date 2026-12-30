@@ -47,7 +47,6 @@
 "No se pudo leer la imagen %@." = "Could not read the image %@.";
 "%@ no tiene imágenes adentro." = "%@ has no images inside.";
 "Se canceló. No se guardó ningún archivo más." = "Canceled. No more files were saved.";
-"No se procesó: %@" = "Not processed: %@";
 "%@ se hace desde su propia ventana." = "%@ is done from its own window.";
 
 /* Censurar */
@@ -113,9 +112,13 @@
 "El archivo no tiene objetos de PDF que se puedan leer." = "The file has no PDF objects that can be read.";
 
 /* Contraseñas */
-"El PDF no quedó protegido, así que no se guardó." = "The PDF was not protected, so it was not saved.";
 "La contraseña puede tener hasta 32 letras sin tilde ni eñe, números y signos." = "The password can have up to 32 unaccented letters, numbers and symbols.";
 "Escribe la contraseña." = "Enter the password.";
+"Escribe la contraseña nueva." = "Enter the new password.";
+"La contraseña no es esa, o el PDF usa un cifrado que la app no conoce." = "That is not the password, or the PDF uses an encryption the app does not know.";
+"La copia de %@ no quedó bien, así que no se guardó." = "The copy of %@ did not come out right, so it was not saved.";
+"Contraseña actual" = "Current password";
+"Contraseña nueva" = "New password";
 "La contraseña de %@ no es esa." = "That is not the password of %@.";
 "%@ no tiene contraseña." = "%@ has no password.";
 "%@ no se puede abrir." = "%@ cannot be opened.";
@@ -387,6 +390,7 @@
 "Reparar" = "Repair";
 "Reconocer texto (OCR)" = "Recognize Text (OCR)";
 "Poner contraseña" = "Add Password";
+"Cambiar contraseña" = "Change Password";
 "Quitar contraseña" = "Remove Password";
 "Firmar" = "Sign";
 "Censurar" = "Redact";
@@ -407,6 +411,7 @@
 "reparado" = "repaired";
 "con texto" = "with text";
 "con contraseña" = "with password";
+"contraseña nueva" = "new password";
 "sin contraseña" = "without password";
 "firmado" = "signed";
 "censurado" = "redacted";
@@ -448,6 +453,7 @@
 "Recupera un PDF que no abre o que perdió páginas." = "Recovers a PDF that does not open or that lost pages.";
 "Deja buscar y copiar el texto de un documento escaneado." = "Makes the text of a scanned document searchable and copyable.";
 "Pide una contraseña para abrir el PDF." = "Asks for a password to open the PDF.";
+"Guarda una copia con otra contraseña. Hay que saber la actual." = "Saves a copy with a different password. You need to know the current one.";
 "Guarda una copia sin contraseña. Hay que saber la contraseña." = "Saves a copy without a password. You need to know the password.";
 "Pon tu firma en la página. Con un certificado, la firma se puede verificar." = "Put your signature on the page. With a certificate, the signature can be verified.";
 "Borra del archivo lo que marques. No se puede recuperar en la copia." = "Deletes what you mark from the file. It cannot be recovered from the copy.";
@@ -470,6 +476,7 @@
 "Agregar" = "Add";
 "Arrastra aquí los archivos" = "Drag files here";
 "También puedes arrastrar una carpeta." = "You can also drag a folder.";
+"Con varios archivos o una carpeta, el cambio se hace en todos." = "With several files or a folder, the change is made to all of them.";
 "Escoger archivos…" = "Choose Files…";
 "Agregar…" = "Add…";
 "Quitar" = "Remove";
@@ -491,6 +498,11 @@
 "Los resultados quedan en la carpeta de cada archivo" = "Results are saved in the folder of each file";
 "Quedó en %@" = "Saved in %@";
 "Quedaron %lld archivos en %@" = "%lld files saved in %@";
+"Quedaron %lld archivos en %lld carpetas" = "%lld files saved in %lld folders";
+"No se procesó" = "Not processed";
+"No se procesaron %lld de %lld archivos. %@" = "%lld of %lld files were not processed. %@";
+"Dejar solo los que faltan" = "Keep Only the Rest";
+"Quita de la lista los que ya se hicieron, por ejemplo para probar otra contraseña en los demás" = "Removes the finished files from the list, for example to try another password on the rest";
 "Abrir" = "Open";
 "Abrir otro…" = "Open Another…";
 "Mostrar en Finder" = "Show in Finder";
