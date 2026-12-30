@@ -150,7 +150,7 @@ struct PantallaPaginas: View {
     private func extraer() {
         guard let url else { return }
         let (o, d) = (orden.filter { elegidas.contains($0.id) }, modelo.destino)
-        modelo.trabajo.correr { _ in try Paginas.organizar(url, o, sufijo: tr("extraído"), en: d) }
+        modelo.trabajo.correr { _ in try Paginas.extraer(url, o, en: d) }
     }
 }
 

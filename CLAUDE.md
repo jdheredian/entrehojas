@@ -23,7 +23,7 @@ Estas decisiones están cerradas. Solo se reabren si aparece un dato nuevo, y en
 
 | Función | Pieza | Nota |
 |---|---|---|
-| Unir, dividir, quitar, extraer, ordenar y rotar páginas | PDFKit | |
+| Unir, dividir, quitar, extraer, ordenar y rotar páginas | Lector propio | `Sources/Nucleo/Estructura/Reunir.swift`. PDFKit pierde el índice y daña los enlaces, así que solo muestra las páginas y revisa el resultado |
 | Recortar, numerar y poner marca de agua | PDFKit y Core Graphics | |
 | Poner, cambiar y quitar la contraseña | Lector propio | `Sources/Nucleo/Estructura/Cifrado.swift`. PDFKit pierde los adjuntos y las etiquetas de accesibilidad, así que solo revisa el resultado |
 | Formularios | PDFKit | |
@@ -114,7 +114,7 @@ La corrección queda bien cuando `dos_columnas.pdf` da una tabla de 4 filas y 3 
 
 - Las conversiones se prueban con los tres PDF y se muestran junto al original.
 - La censura se prueba extrayendo el texto del archivo guardado. Lo censurado no puede aparecer.
-- Unir, dividir y ordenar se prueban contando páginas y comparando el texto de cada una.
+- Unir, dividir y ordenar se prueban contando páginas y comparando el texto de cada una, a dónde llevan sus enlaces y el índice.
 - Todo se prueba una vez con el equipo sin internet.
 
 ## Licencias

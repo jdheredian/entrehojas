@@ -1,48 +1,52 @@
 import Foundation
 import PDFKit
 
-/// Una página en el orden nuevo: de qué archivo sale, cuál es y cuánto se gira.
+/// Una página en el orden nuevo: cuál es y cuánto se gira.
 public struct PaginaPuesta: Sendable, Hashable, Identifiable {
     public let id = UUID()
-    public var archivo: Int
     public var indice: Int
     public var giro: Int
 
-    public init(archivo: Int = 0, indice: Int, giro: Int = 0) {
-        self.archivo = archivo
+    public init(indice: Int, giro: Int = 0) {
         self.indice = indice
         self.giro = giro
     }
 }
 
 public enum Paginas {
-    /// Arma un PDF con las páginas dadas, en ese orden. Sirve para unir, quitar, extraer, ordenar y rotar.
-    static func armar(_ docs: [PDFDocument], _ orden: [PaginaPuesta]) throws -> PDFDocument {
-        guard !orden.isEmpty else { throw ErrorPDF("El PDF quedaría sin páginas.") }
-        let nuevo = PDFDocument()
-        for (i, p) in orden.enumerated() {
-            guard let pagina = docs[p.archivo].page(at: p.indice)?.copy() as? PDFPage else { throw ErrorPDF("Falta la página \(p.indice + 1).") }
-            pagina.rotation = (pagina.rotation + p.giro + 360) % 360
-            nuevo.insert(pagina, at: i)
-        }
-        return nuevo
+    /// Lee el PDF para sacarle páginas. PDFKit confirma que son las mismas que se ven en la ventana.
+    private static func fuente(_ url: URL) throws -> (PDFDocument, Fuente) {
+        let vista = try Archivos.abrir(url)
+        // Un PDF que solo tiene restricciones se abre sin escribir una contraseña.
+        let doc = vista.isEncrypted ? try DocPDF(try Archivos.leer(url), clave: "") : try Archivos.abrirEstructura(url), f = Fuente(doc)
+        guard f.paginas.count == vista.pageCount else { throw ErrorPDF("\(url.lastPathComponent) está dañado. Prueba primero con Reparar.") }
+        return (vista, f)
+    }
+
+    /// Guarda el PDF armado si abre con todas sus páginas.
+    private static func guardar(_ doc: DocPDF, en salida: URL) throws {
+        let datos = doc.escribir()
+        guard PDFDocument(data: datos)?.pageCount == doc.paginas().count else { throw ErrorPDF("No se pudo armar el PDF de salida.") }
+        try Archivos.guardar(datos, en: salida)
     }
 
     static func unir(_ urls: [URL], en carpeta: URL?, _ progreso: Progreso) throws -> Resultado {
         guard urls.count > 1 else { throw ErrorPDF("Agrega al menos dos PDF para unirlos.") }
-        var docs: [PDFDocument] = [], orden: [PaginaPuesta] = []
+        let nuevo = DocPDF()
         for (i, url) in urls.enumerated() {
             try progreso.paso(i, de: urls.count)
-            docs.append(try Archivos.abrir(url))
-            orden += (0..<docs[i].pageCount).map { PaginaPuesta(archivo: i, indice: $0) }
+            try autoreleasepool {
+                let f = try fuente(url).1
+                nuevo.sumar(f, f.paginas.indices.map { PaginaPuesta(indice: $0) }, adjuntos: true, ficha: false)
+            }
         }
         let salida = Archivos.salida(para: urls[0], sufijo: Funcion.unir.sufijo, en: carpeta)
-        try Archivos.guardar(try armar(docs, orden), en: salida)
+        try guardar(nuevo, en: salida)
         return Resultado(archivos: [salida])
     }
 
     static func dividir(_ url: URL, _ o: Opciones, en carpeta: URL?, _ progreso: Progreso) throws -> Resultado {
-        let doc = try Archivos.abrir(url), n = doc.pageCount
+        let (doc, f) = try fuente(url), n = doc.pageCount
         let partes: [PorContenido.Parte]
         switch o.division {
         case .cadaTantas:
@@ -81,16 +85,31 @@ public enum Paginas {
             let nombre = parte.nombre.map { "\(base) \(PorContenido.paraArchivo($0))" }
                 ?? (g.count == 1 ? tr("\(base) pág. \(g[0] + 1)") : tr("\(base) págs. \(g[0] + 1)-\(g.last! + 1)"))
             let salida = Archivos.libre(dentro, nombre, "pdf")
-            try Archivos.guardar(try armar([doc], g.map { PaginaPuesta(indice: $0) }), en: salida)
+            try autoreleasepool {
+                let nuevo = DocPDF()
+                nuevo.sumar(f, g.map { PaginaPuesta(indice: $0) }, adjuntos: false, ficha: true)
+                try guardar(nuevo, en: salida)
+            }
             archivos.append(salida)
         }
         return Resultado(archivos: archivos)
     }
 
     /// Guarda el PDF con el orden, los giros y las páginas que se dejaron en la ventana.
-    public static func organizar(_ url: URL, _ orden: [PaginaPuesta], sufijo: String = "organizado", en carpeta: URL?) throws -> Resultado {
-        let salida = Archivos.salida(para: url, sufijo: sufijo, en: carpeta)
-        try Archivos.guardar(try armar([try Archivos.abrir(url)], orden), en: salida)
+    public static func organizar(_ url: URL, _ orden: [PaginaPuesta], en carpeta: URL?) throws -> Resultado {
+        try sacar(url, orden, Funcion.organizar.sufijo, adjuntos: true, carpeta)
+    }
+
+    /// Guarda aparte las páginas escogidas. Los adjuntos se quedan en el original, porque son de todo el documento.
+    public static func extraer(_ url: URL, _ orden: [PaginaPuesta], en carpeta: URL?) throws -> Resultado {
+        try sacar(url, orden, tr("extraído"), adjuntos: false, carpeta)
+    }
+
+    private static func sacar(_ url: URL, _ orden: [PaginaPuesta], _ sufijo: String, adjuntos: Bool, _ carpeta: URL?) throws -> Resultado {
+        guard !orden.isEmpty else { throw ErrorPDF("El PDF quedaría sin páginas.") }
+        let nuevo = DocPDF(), salida = Archivos.salida(para: url, sufijo: sufijo, en: carpeta)
+        nuevo.sumar(try fuente(url).1, orden, adjuntos: adjuntos, ficha: true)
+        try guardar(nuevo, en: salida)
         return Resultado(archivos: [salida])
     }
 

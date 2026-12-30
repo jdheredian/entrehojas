@@ -36,6 +36,58 @@ import Testing
         }
     }
 
+    /// Voltea el orden de las páginas, une y divide. El texto, la imagen, los enlaces y el índice tienen que seguir a su página.
+    @Test(arguments: archivos) func moverPaginas(url: URL) throws {
+        guard let a = PDFDocument(url: url), !a.isLocked, a.pageCount <= 800 else { return }
+        let n = url.lastPathComponent, t = try Taller("mover"), total = a.pageCount
+        /// Lo que se ve y a dónde lleva cada página. `de` dice qué página del original quedó en cada lugar.
+        func comparar(_ sale: URL, _ de: [Int], _ que: String) {
+            guard let b = PDFDocument(url: sale), b.pageCount == de.count + (que == "unir" ? 1 : 0) else {
+                Issue.record("\(n): \(que) no tiene las páginas que son")
+                return
+            }
+            var lugar: [Int: Int] = [:]
+            for (i, k) in de.enumerated() where lugar[k] == nil { lugar[k] = i }
+            func llega(_ d: PDFDocument, _ x: PDFDestination?) -> Int? { x?.page.map { d.index(for: $0) }.flatMap { $0 < d.pageCount ? $0 : nil } }
+            func destino(_ x: PDFAnnotation) -> PDFDestination? { (x.action as? PDFActionGoTo)?.destination ?? x.destination }
+            for (i, k) in de.enumerated() {
+                let p = a.page(at: k)!, q = b.page(at: i)!
+                let v = p.bounds(for: .cropBox), w = q.bounds(for: .cropBox)
+                // Las letras son las mismas, aunque PDFKit a veces lee en otro orden dos partes que están a la misma altura.
+                #expect(p.string?.sorted() == q.string?.sorted() && p.rotation == q.rotation && abs(v.width - w.width) + abs(v.height - w.height) + abs(v.minX - w.minX) + abs(v.minY - w.minY) < 0.001, "\(n): \(que) cambia la página \(k + 1)")
+                #expect(p.annotations.count == q.annotations.count, "\(n): \(que) cambia las anotaciones de la página \(k + 1)")
+                for (x, y) in zip(p.annotations, q.annotations) {
+                    #expect(llega(a, destino(x)).flatMap { lugar[$0] } == llega(b, destino(y)), "\(n): \(que) cambia un enlace de la página \(k + 1)")
+                }
+                if i < 4, let x = Imagenes.pagina(p, ppp: 50).flatMap({ DocPDF.pixeles($0, gris: true) }), let y = Imagenes.pagina(q, ppp: 50).flatMap({ DocPDF.pixeles($0, gris: true) }) {
+                    let distintos = x.count == y.count ? zip(x, y).filter { abs(Int($0) - Int($1)) > 24 }.count : x.count
+                    #expect(distintos <= x.count / 1000, "\(n): \(que) se ve distinta la página \(k + 1)")
+                }
+            }
+            func titulos(_ d: PDFDocument, _ o: PDFOutline?) -> [(String, Int?)] {
+                (0..<(o?.numberOfChildren ?? 0)).flatMap { i -> [(String, Int?)] in
+                    let h = o!.child(at: i)!
+                    return [(h.label ?? "", llega(d, h.destination ?? (h.action as? PDFActionGoTo)?.destination))] + titulos(d, h)
+                }
+            }
+            let x = titulos(a, a.outlineRoot).compactMap { s, k in k.flatMap { lugar[$0] }.map { "\(s) \($0)" } }
+            var y = titulos(b, b.outlineRoot).compactMap { s, k in k.map { "\(s) \($0)" } }
+            if de.count < total { y = y.filter(Set(x).contains) }
+            #expect(y.prefix(x.count) == x[...], "\(n): \(que) cambia el índice, \(x.count) y \(y.count) títulos")
+        }
+        let alReves = Array((0..<total).reversed())
+        comparar(try Paginas.organizar(url, alReves.map { PaginaPuesta(indice: $0) }, en: t.carpeta).archivos[0], alReves, "organizar")
+        let otro = try t.numerado("otro", 1), unido = try Paginas.unir([url, otro], en: t.carpeta, Progreso()).archivos[0]
+        comparar(unido, Array(0..<total), "unir")
+        if total > 1 {
+            var o = Opciones()
+            o.cadaTantas = (total + 1) / 2
+            let partes = try Paginas.dividir(url, o, en: t.carpeta, Progreso()).archivos
+            comparar(partes[0], Array(0..<o.cadaTantas), "dividir")
+            comparar(partes[1], Array(o.cadaTantas..<total), "dividir")
+        }
+    }
+
     /// Censura una palabra en todo el documento y la busca después con otro programa.
     @Test(.enabled(if: FileManager.default.isExecutableFile(atPath: "/opt/homebrew/bin/pdftotext")), arguments: archivos)
     func censurarUnaPalabra(url: URL) async throws {
