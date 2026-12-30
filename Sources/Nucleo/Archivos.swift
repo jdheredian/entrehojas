@@ -19,6 +19,20 @@ public enum Archivos {
         return url
     }
 
+    /// Los archivos con esas extensiones que hay en una carpeta y en sus subcarpetas, sin los ocultos. Van en el orden del
+    /// Finder: primero los de la carpeta y después los de cada subcarpeta.
+    public static func dentro(de carpeta: URL, _ extensiones: [String]) -> [URL] {
+        guard let todos = FileManager.default.enumerator(at: carpeta, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return [] }
+        let sirven = todos.compactMap { $0 as? URL }.filter {
+            extensiones.contains($0.pathExtension.lowercased()) && (try? $0.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true
+        }
+        let conCarpeta = sirven.map { (url: $0, carpeta: $0.deletingLastPathComponent().path) }
+        return conCarpeta.sorted { a, b in
+            let (x, y) = a.carpeta == b.carpeta ? (a.url.lastPathComponent, b.url.lastPathComponent) : (a.carpeta, b.carpeta)
+            return x.localizedStandardCompare(y) == .orderedAscending
+        }.map(\.url)
+    }
+
     static func guardar(_ datos: Data, en url: URL) throws {
         do {
             // Falla si el archivo ya existe, así que un original no se puede pisar ni por error.

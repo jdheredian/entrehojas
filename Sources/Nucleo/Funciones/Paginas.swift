@@ -32,6 +32,18 @@ public enum Paginas {
 
     static func unir(_ urls: [URL], en carpeta: URL?, _ progreso: Progreso) throws -> Resultado {
         guard urls.count > 1 else { throw ErrorPDF("Agrega al menos dos PDF para unirlos.") }
+        return try juntar(urls, en: Archivos.salida(para: urls[0], sufijo: Funcion.unir.sufijo, en: carpeta), progreso)
+    }
+
+    /// Une los PDF de una carpeta en uno con el nombre de la carpeta, que queda al lado de ella y no adentro. Si solo hay uno, sale igual,
+    /// para que ninguna carpeta quede sin su PDF.
+    static func unirCarpeta(_ urls: [URL], en carpeta: URL?, _ progreso: Progreso) throws -> Resultado {
+        let origen = urls[0].deletingLastPathComponent()
+        let salida = Archivos.libre(carpeta ?? origen.deletingLastPathComponent(), "\(origen.lastPathComponent) (\(Funcion.unir.sufijo))", "pdf")
+        return try juntar(urls, en: salida, progreso)
+    }
+
+    private static func juntar(_ urls: [URL], en salida: URL, _ progreso: Progreso) throws -> Resultado {
         let nuevo = DocPDF()
         for (i, url) in urls.enumerated() {
             try progreso.paso(i, de: urls.count)
@@ -40,7 +52,6 @@ public enum Paginas {
                 nuevo.sumar(f, f.paginas.indices.map { PaginaPuesta(indice: $0) }, adjuntos: true, ficha: false)
             }
         }
-        let salida = Archivos.salida(para: urls[0], sufijo: Funcion.unir.sufijo, en: carpeta)
         try guardar(nuevo, en: salida)
         return Resultado(archivos: [salida])
     }

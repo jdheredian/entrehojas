@@ -1,6 +1,6 @@
 import Foundation
 
-/// Programas que la app usa si ya están instalados. No vienen adentro por su licencia o por su tamaño.
+/// Programas que la app usa si están instalados, por ella o por la persona. No vienen adentro por su licencia o por su tamaño.
 public enum Externo: String, CaseIterable, Sendable {
     case ghostscript, libreOffice, docling, ollama
 
@@ -22,15 +22,6 @@ public enum Externo: String, CaseIterable, Sendable {
         }
     }
 
-    public var comoInstalar: String {
-        switch self {
-        case .ghostscript: "brew install ghostscript"
-        case .libreOffice: "brew install --cask libreoffice"
-        case .docling: "pip install docling ocrmac"
-        case .ollama: "brew install ollama"
-        }
-    }
-
     private var lugares: [String] {
         let casa = NSHomeDirectory(), carpetas = ["/opt/homebrew/bin", "/usr/local/bin", "\(casa)/.local/bin", "/opt/local/bin"]
         switch self {
@@ -43,17 +34,24 @@ public enum Externo: String, CaseIterable, Sendable {
 
     var clave: String { "ruta.\(rawValue)" }
 
-    /// La ruta que la persona escogió en Ajustes, o la primera donde se encuentre el programa.
+    /// La ruta que la persona escogió en Ajustes, el que instaló la app o el primero que se encuentre en el equipo.
     public var ruta: URL? {
-        ([UserDefaults.standard.string(forKey: clave)].compactMap { $0 } + lugares)
+        #if DEBUG
+        // Para ver cómo queda la app sin ninguno instalado.
+        if ProcessInfo.processInfo.environment["SINPROGRAMAS"] != nil { return nil }
+        #endif
+        return ([UserDefaults.standard.string(forKey: clave), Instalador.app.programa(self)?.path].compactMap { $0 } + lugares)
             .first { FileManager.default.isExecutableFile(atPath: $0) }.map { URL(fileURLWithPath: $0) }
     }
+
+    /// Si el programa que se usa es el que instaló la app.
+    public var esDeLaApp: Bool { ruta != nil && ruta == Instalador.app.programa(self) }
 
     public func fijar(_ url: URL?) { UserDefaults.standard.set(url?.path, forKey: clave) }
 
     func exigir() throws -> URL {
         guard let ruta else {
-            throw ErrorPDF("Para \(paraQue) hace falta \(nombre), que no está instalado. Se instala en la Terminal con: \(comoInstalar). Si ya lo tienes en otra carpeta, escógelo en Ajustes.")
+            throw ErrorPDF("Para \(paraQue) hace falta \(nombre), que no está instalado. Se instala en Ajustes. Si ya lo tienes en otra carpeta, escógelo ahí mismo.")
         }
         return ruta
     }
@@ -189,28 +187,10 @@ enum ConExternos {
     /// Cómo leer un CSV: con qué signo separa, en qué codificación está y todas las columnas como texto, para que 450.000
     /// no se vuelva 450 según el idioma del Mac.
     static func formaCsv(_ datos: Data) -> String {
-        let signos = Array("\t;|,".utf8)
-        var filas: [[Int]] = [], fila = [0, 0, 0, 0], comillas = false, vacia = true
-        for b in datos {
-            if b == 0x22 { comillas.toggle() }
-            if b == 0x0A, !comillas {
-                if !vacia { filas.append(fila) }
-                (fila, vacia) = ([0, 0, 0, 0], true)
-            } else if b > 0x20 || b == 0x09 {
-                vacia = false
-                if !comillas, let i = signos.firstIndex(of: b) { fila[i] += 1 }
-            }
-        }
-        if !vacia { filas.append(fila) }
-        // El separador sale en todos los renglones. Si ninguno cumple, por ejemplo por una nota al final, es el más usado.
-        let primeras = filas.prefix(50)
-        func veces(_ i: Int) -> Int { primeras.reduce(0) { $0 + $1[i] } }
-        let signo = signos.indices.first { i in !primeras.isEmpty && primeras.allSatisfy { $0[i] > 0 } } ?? signos.indices.max { veces($0) < veces($1) }!
-        let columnas = (filas.map { $0[signo] }.max() ?? 0) + 1
+        let f = Tabla.formaCsv(datos)
         // Los números son los que usa LibreOffice: 76 es UTF-8, 65535 es UTF-16 y 1 es la codificación de Windows.
-        let utf16 = datos.starts(with: [0xFF, 0xFE]) || datos.starts(with: [0xFE, 0xFF])
-        let codigo = utf16 ? 65535 : String(data: datos, encoding: .utf8) != nil ? 76 : 1
-        return "\(signos[signo]),34,\(codigo),1," + (1...columnas).map { "\($0)/2" }.joined(separator: "/")
+        let codigo = f.codificacion == .utf16 ? 65535 : f.codificacion == .utf8 ? 76 : 1
+        return "\(f.signo),34,\(codigo),1," + (1...f.columnas).map { "\($0)/2" }.joined(separator: "/")
     }
 
     static func markdown(_ url: URL, en carpeta: URL?) async throws -> Resultado {
@@ -223,7 +203,9 @@ enum ConExternos {
             try previo.escribir().write(to: entrada)
             do {
                 // Sin conexión: los modelos ya tienen que estar en el equipo.
-                _ = try await Externo.correr(docling, [entrada.path, "--to", "md", "--image-export-mode", "referenced", "--output", c.path],
+                // El que instala la app tiene los modelos en su carpeta y lee los escaneados con el OCR de macOS.
+                let propios = Externo.docling.esDeLaApp ? ["--artifacts-path", Instalador.app.carpeta(.docling).appendingPathComponent("modelos").path, "--ocr-engine", "ocrmac"] : []
+                _ = try await Externo.correr(docling, [entrada.path, "--to", "md", "--image-export-mode", "referenced", "--output", c.path] + propios,
                                              entorno: ["HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"])
             } catch let e as ErrorPDF where e.mensaje.contains("offline") || e.mensaje.contains("LocalEntryNotFound") {
                 throw ErrorPDF("Docling no tiene sus modelos en el equipo. Se bajan una vez, en la Terminal, con: docling-tools models download")

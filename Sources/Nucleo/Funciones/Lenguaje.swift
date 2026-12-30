@@ -139,9 +139,9 @@ public enum Resumir {
             case .appleApagado: tr("Está apagado. Al activarlo, macOS baja su modelo una vez y después resume sin internet.")
             case .appleBajando: tr("macOS todavía está bajando el modelo. Vuelve a intentar en unos minutos.")
             case .sinApple: tr("Este Mac no tiene Apple Intelligence. Pide macOS 26 y un chip M1 o posterior.")
-            case .ollamaSinInstalar: tr("No está instalado. Se instala en la Terminal con: \(Externo.ollama.comoInstalar)")
+            case .ollamaSinInstalar: tr("No está instalado.")
             case .ollamaCerrado: tr("Está instalado, pero cerrado.")
-            case .ollamaSinModelos: tr("Está abierto, pero sin modelos. Se baja uno en la Terminal con: \("ollama pull qwen2.5:7b"). Pesa 4,7 GB.")
+            case .ollamaSinModelos: tr("Está abierto, pero sin modelos.")
             }
         }
     }
@@ -174,7 +174,10 @@ public enum Resumir {
         p.executableURL = programa
         p.arguments = ["serve"]
         // Solo atiende a este equipo, y no hereda la salida de la app.
-        p.environment = ProcessInfo.processInfo.environment.merging(["OLLAMA_HOST": "127.0.0.1:11434"]) { $1 }
+        var entorno = ["OLLAMA_HOST": "127.0.0.1:11434", "OLLAMA_NO_CLOUD": "1"]
+        // El que instala la app guarda sus modelos en la misma carpeta, para que al desinstalarlo se vaya todo.
+        if Externo.ollama.esDeLaApp { entorno["HOME"] = Instalador.app.carpeta(.ollama).path }
+        p.environment = ProcessInfo.processInfo.environment.merging(entorno) { $1 }
         (p.standardOutput, p.standardError) = (FileHandle.nullDevice, FileHandle.nullDevice)
         do { try p.run() } catch { throw ErrorPDF("No se pudo abrir Ollama. \(error.localizedDescription)") }
         for _ in 0..<40 {
@@ -185,6 +188,32 @@ public enum Resumir {
     }
 
     private static let servidor = URL(string: "http://127.0.0.1:11434")!
+
+    /// El modelo que se ofrece a quien no tiene ninguno.
+    public static let modeloSugerido = (nombre: "qwen2.5:7b", bytes: Int64(4_700_000_000))
+
+    /// Baja el modelo sugerido con Ollama, que tiene que estar abierto.
+    public static func bajarModelo(_ avisar: Instalador.Avisar) async throws {
+        struct Linea: Decodable { let status: String?, error: String?, total: Int64?, completed: Int64?, digest: String? }
+        var r = URLRequest(url: servidor.appendingPathComponent("api/pull"))
+        r.httpMethod = "POST"
+        r.timeoutInterval = 600
+        r.httpBody = try JSONEncoder().encode(["model": modeloSugerido.nombre])
+        avisar(.init(paso: .bajandoModelo, total: modeloSugerido.bytes))
+        var partes: [String: Int64] = [:], ultimo = Date.distantPast, bien = false
+        for try await s in try await URLSession.shared.bytes(for: r).0.lines {
+            guard let l = try? JSONDecoder().decode(Linea.self, from: Data(s.utf8)) else { continue }
+            if let e = l.error { throw ErrorPDF("Ollama no pudo bajar el modelo. \(e)") }
+            if l.status == "success" { bien = true }
+            guard let d = l.digest, let n = l.completed else { continue }
+            partes[d] = n
+            if Date().timeIntervalSince(ultimo) > 0.2 {
+                ultimo = Date()
+                avisar(.init(paso: .bajandoModelo, hecho: partes.values.reduce(0, +), total: modeloSugerido.bytes))
+            }
+        }
+        guard bien else { throw ErrorPDF("La descarga del modelo se cortó. Vuelve a intentarlo y sigue desde donde iba.") }
+    }
 
     /// Los modelos que Ollama tiene en el equipo, o nil si está cerrado.
     private static func modelosDeOllama() async -> [String]? {

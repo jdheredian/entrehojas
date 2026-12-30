@@ -63,7 +63,7 @@ struct PantallaFlujos: View {
                     Button("Quitar") { f.wrappedValue.pasos.remove(at: n) }
                 }
                 .buttonStyle(BotonSimple())
-                if FormularioOpciones.tiene(p.wrappedValue.funcion) { FormularioOpciones(funcion: p.wrappedValue.funcion, o: p.opciones, enFlujo: true) }
+                if FormularioOpciones.tiene(p.wrappedValue.funcion, enFlujo: true) { FormularioOpciones(funcion: p.wrappedValue.funcion, o: p.opciones, enFlujo: true) }
             }
             .padding(12)
             .background(Estilo.superficie, in: RoundedRectangle(cornerRadius: Estilo.radio))

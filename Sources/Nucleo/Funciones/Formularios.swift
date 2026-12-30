@@ -45,11 +45,15 @@ public enum Formularios {
     /// Guarda lo escrito. Al aplanar, los campos pasan a ser parte de la página y ya no se pueden cambiar.
     public static func guardar(_ doc: PDFDocument, origen: URL, aplanar: Bool, en carpeta: URL?) throws -> Resultado {
         let salida = Archivos.salida(para: origen, sufijo: Funcion.formularios.sufijo, en: carpeta)
+        try Archivos.guardar(try armar(doc, aplanar: aplanar), en: salida)
+        return Resultado(archivos: [salida])
+    }
+
+    static func armar(_ doc: PDFDocument, aplanar: Bool) throws -> Data {
         guard let datos = doc.dataRepresentation(options: aplanar ? [PDFDocumentWriteOption.burnInAnnotationsOption: true] : [:]) else {
             throw ErrorPDF("No se pudo armar el PDF de salida.")
         }
-        try Archivos.guardar(aplanar ? datos : try registrar(datos), en: salida)
-        return Resultado(archivos: [salida])
+        return aplanar ? datos : try registrar(datos)
     }
 
     /// PDFKit deja los campos nuevos por fuera de la lista del documento, o ni siquiera escribe la lista, y otros

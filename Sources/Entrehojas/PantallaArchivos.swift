@@ -87,11 +87,22 @@ struct PantallaArchivos: View {
 
     private var motivo: String? {
         if [.pdfAWord, .pdfAExcel, .pdfAPowerPoint].contains(funcion), !Motor.incluido { return tr("Todavía no funciona. Falta incluir el motor de conversión en la app.") }
-        if funcion == .officeAPdf, Externo.libreOffice.ruta == nil { return tr("LibreOffice no está instalado. Se instala en la Terminal con: \(Externo.libreOffice.comoInstalar)") }
-        if funcion == .pdfAMarkdown, Externo.docling.ruta == nil { return tr("Docling no está instalado. Se instala en la Terminal con: \(Externo.docling.comoInstalar). Si ya lo tienes en un proyecto, escógelo en Ajustes.") }
-        if funcion == .pdfAPdfA, Externo.ghostscript.ruta == nil { return tr("Ghostscript no está instalado. Se instala en la Terminal con: \(Externo.ghostscript.comoInstalar)") }
         return nil
     }
+
+    /// El programa que le falta a esta función.
+    private var falta: Externo? {
+        let e: Externo? = switch funcion {
+        case .officeAPdf: .libreOffice
+        case .pdfAMarkdown: .docling
+        case .pdfAPdfA: .ghostscript
+        default: nil
+        }
+        return e.flatMap { Programas.app.ruta($0) == nil ? $0 : nil }
+    }
+
+    /// Al unir por carpetas basta con un archivo, porque cada carpeta da un PDF.
+    private var minimo: Int { funcion == .unir && !modelo.opciones.unirPorCarpeta ? 2 : 1 }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -101,7 +112,8 @@ struct PantallaArchivos: View {
                     if let motivo {
                         Text(motivo).foregroundStyle(Estilo.error).textSelection(.enabled).layoutPriority(1)
                     }
-                    ListaArchivos(ordenable: funcion.junta, enTodos: !funcion.junta)
+                    if let falta { InstalarPrograma(e: falta, forma: .fila).layoutPriority(1) }
+                    ListaArchivos(ordenable: funcion.junta, enTodos: !funcion.junta, porCarpeta: funcion == .unir && modelo.opciones.unirPorCarpeta)
                 }
                 if FormularioOpciones.tiene(funcion) {
                     ScrollView { FormularioOpciones(funcion: funcion, o: Bindable(modelo).opciones).padding(.vertical, 2) }
@@ -110,7 +122,7 @@ struct PantallaArchivos: View {
                 }
             }
             .padding(24)
-            BarraAccion(verbo: funcion.verbo, activo: motivo == nil && modelo.utiles.count >= (funcion == .unir ? 2 : 1)) { modelo.correr(funcion) }
+            BarraAccion(verbo: funcion.verbo, activo: motivo == nil && falta == nil && modelo.utiles.count >= minimo) { modelo.correr(funcion) }
         }
     }
 }
@@ -119,6 +131,8 @@ struct ListaArchivos: View {
     var ordenable = false
     /// La función hace lo mismo en cada archivo de la lista.
     var enTodos = false
+    /// Los archivos de cada carpeta se numeran aparte.
+    var porCarpeta = false
     @Environment(Modelo.self) private var modelo
     @State private var elegidos: Set<URL> = []
     @State private var encima = false
@@ -126,20 +140,21 @@ struct ListaArchivos: View {
     var body: some View {
         @Bindable var modelo = modelo
         let utiles = modelo.utiles, sobran = modelo.archivos.count - utiles.count
+        let puestos = lugares(utiles), carpetas = nombres(utiles)
         let fallas = if case .bien(let r) = modelo.trabajo.fin { r.fallas } else { [Falla]() }
         VStack(alignment: .leading, spacing: 8) {
             Group {
                 if utiles.isEmpty {
                     VStack(spacing: 10) {
                         Text("Arrastra aquí los archivos").font(.letra(15, .medium))
-                        Text(enTodos ? "Con varios archivos o una carpeta, el cambio se hace en todos." : "También puedes arrastrar una carpeta.").foregroundStyle(Estilo.suave)
+                        Text(enTodos ? "Con varios archivos o una carpeta, el cambio se hace en todos." : "También puedes arrastrar una carpeta. Se leen sus subcarpetas.").foregroundStyle(Estilo.suave)
                         Button("Escoger archivos…") { modelo.escogerArchivos() }.buttonStyle(BotonSimple())
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     List(selection: $elegidos) {
                         ForEach(utiles, id: \.self) { u in
-                            FilaArchivo(url: u, posicion: ordenable ? (utiles.firstIndex(of: u) ?? 0) + 1 : nil, falla: fallas.first { $0.archivo == u }?.mensaje)
+                            FilaArchivo(url: u, posicion: ordenable ? puestos[u] : nil, carpeta: carpetas[u.deletingLastPathComponent()], falla: fallas.first { $0.archivo == u }?.mensaje)
                         }
                             .onMove { de, a in
                                 var x = utiles
@@ -163,12 +178,32 @@ struct ListaArchivos: View {
                 Button("Quitar", action: quitar).buttonStyle(BotonSimple()).disabled(elegidos.isEmpty)
                 Button("Vaciar lista") { modelo.archivos = [] }.buttonStyle(BotonSimple()).disabled(utiles.isEmpty)
                 Spacer()
-                if sobran > 0 {
+                if modelo.leyendo {
+                    Text("Leyendo la carpeta").foregroundStyle(Estilo.suave)
+                } else if sobran > 0 {
                     Text(sobran == 1 ? "1 archivo no sirve para esta función" : "\(sobran) archivos no sirven para esta función").foregroundStyle(Estilo.suave)
                 }
             }
             .disabled(modelo.trabajo.corriendo)
         }
+    }
+
+    /// El número de cada archivo en la lista, o dentro de su carpeta.
+    private func lugares(_ urls: [URL]) -> [URL: Int] {
+        let grupos = porCarpeta ? Ejecutor.porCarpeta(urls) : [urls]
+        return grupos.reduce(into: [:]) { r, g in for (i, u) in g.enumerated() { r[u] = i + 1 } }
+    }
+
+    /// Cómo se dice cada carpeta cuando hay varias: desde donde empiezan a ser distintas, como "Cliente A/Anexos".
+    private func nombres(_ urls: [URL]) -> [URL: String] {
+        let todas = Set(urls.map { $0.deletingLastPathComponent() })
+        guard todas.count > 1 else { return [:] }
+        let partes = todas.map(\.pathComponents)
+        let comun = partes.dropFirst().reduce(partes[0]) { a, b in zip(a, b).prefix { $0 == $1 }.map(\.0) }.count
+        return Dictionary(uniqueKeysWithValues: todas.map { u in
+            let resto = u.pathComponents.dropFirst(comun)
+            return (u, resto.isEmpty ? u.lastPathComponent : resto.joined(separator: "/"))
+        })
     }
 
     private func quitar() {
@@ -180,6 +215,8 @@ struct ListaArchivos: View {
 struct FilaArchivo: View {
     let url: URL
     var posicion: Int?
+    /// Se dice cuando la lista tiene archivos de varias carpetas.
+    var carpeta: String?
     /// Por qué no se pudo procesar en el último trabajo.
     var falla: String?
     @State private var detalle = ""
@@ -187,7 +224,8 @@ struct FilaArchivo: View {
     var body: some View {
         HStack(spacing: 10) {
             if let posicion { Text("\(posicion)").monospacedDigit().foregroundStyle(Estilo.suave).frame(width: 22, alignment: .trailing) }
-            Text(url.lastPathComponent).lineLimit(1).truncationMode(.middle)
+            Text(url.lastPathComponent).lineLimit(1).truncationMode(.middle).layoutPriority(1)
+            if let carpeta { Text(carpeta).font(.letra(12)).foregroundStyle(Estilo.suave).lineLimit(1).truncationMode(.middle) }
             Spacer()
             Text(falla == nil ? detalle : tr("No se procesó")).font(.letra(12)).monospacedDigit().foregroundStyle(falla == nil ? Estilo.suave : Estilo.error).lineLimit(1).fixedSize()
         }

@@ -68,6 +68,8 @@ final class Modelo {
         didSet { if seccion != oldValue { trabajo.fin = nil } }
     }
     var archivos: [URL] = []
+    /// Mientras se buscan los archivos de una carpeta, que puede tener muchos.
+    private(set) var leyendo = false
     var opciones = Opciones()
     let trabajo = Trabajo()
     var flujos: [Flujograma] { didSet { guardarFlujos() } }
@@ -106,15 +108,20 @@ final class Modelo {
 
     func agregar(_ urls: [URL]) {
         trabajo.fin = nil
-        for u in urls where !archivos.contains(u) {
-            if (try? u.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
-                let dentro = (try? FileManager.default.contentsOfDirectory(at: u, includingPropertiesForKeys: nil)) ?? []
-                archivos += dentro.filter { entradas.contains($0.pathExtension.lowercased()) && !archivos.contains($0) }
-                    .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
-            } else {
-                archivos.append(u)
-            }
+        let carpetas = urls.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true }
+        sumar(urls.filter { !carpetas.contains($0) })
+        guard !carpetas.isEmpty else { return }
+        let tipos = entradas
+        leyendo = true
+        Task {
+            sumar(await Task.detached { carpetas.flatMap { Archivos.dentro(de: $0, tipos) } }.value)
+            leyendo = false
         }
+    }
+
+    private func sumar(_ urls: [URL]) {
+        var ya = Set(archivos)
+        archivos += urls.filter { ya.insert($0).inserted }
     }
 
     /// Guarda lo que llega de la cámara del iPhone, que es un PDF si se escaneó o una imagen si se tomó una foto.

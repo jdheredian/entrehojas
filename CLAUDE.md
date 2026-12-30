@@ -36,10 +36,10 @@ Estas decisiones están cerradas. Solo se reabren si aparece un dato nuevo, y en
 | Censurar | GenOffice como referencia | `apps/pdf/src/main/redaction.ts` |
 | Comprimir | GenOffice como referencia | `apps/pdf/src/main/pdf-shrink.ts` no toca las imágenes JPEG, así que hace falta otra solución para los escaneados |
 | Reparar | Lector propio | `Sources/Nucleo/Estructura/DocPDF.swift`. No usa qpdf, para no incluir otro programa |
-| Word, Excel y PowerPoint a PDF | LibreOffice instalado aparte | |
-| PDF a PDF/A | Ghostscript | Licencia AGPLv3, ver "Licencias" |
+| Word, Excel y PowerPoint a PDF | LibreOffice | Lo instala la app con `Sources/Nucleo/Instalador.swift` |
+| PDF a PDF/A | Ghostscript | Lo instala la app. Licencia AGPLv3, ver "Licencias" |
 | Comparar dos PDF | Código propio | |
-| PDF a Markdown | Docling, opcional | Requiere Python |
+| PDF a Markdown | Docling | Lo instala la app con su propio Python |
 | Traducir | Translation, de Apple | Procesa en el equipo, desde macOS 15 |
 | Resumir | Foundation Models, de Apple, u Ollama | Foundation Models pide macOS 26 y chip M1 o posterior |
 
@@ -60,7 +60,7 @@ Cada etapa termina con una app que se puede usar.
 
 ## Restricciones
 
-- Ningún archivo sale del equipo. Tampoco se descargan motores al usar la app, porque deben venir incluidos.
+- Ningún archivo sale del equipo. El conversor viene incluido. LibreOffice, Ghostscript, Docling y Ollama se descargan solo cuando la persona pulsa Instalar, cada uno queda en su propia carpeta y la app solo desinstala los que instaló ella. Juan Diego lo decidió el 30 de diciembre de 2026.
 - La app nunca sobrescribe el PDF original.
 - El motor de GenOffice está en TypeScript y usa PDFium compilado a WebAssembly (4,6 MB). Para usarlo desde Swift hay que incluir algo que ejecute JavaScript.
 - La firma que exige Apple para distribuir puede bloquear apps que generan código al ejecutarse. Eso afecta al motor de GenOffice y se prueba en la etapa 2, no al final.

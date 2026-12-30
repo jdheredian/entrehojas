@@ -1,11 +1,40 @@
 import Foundation
 import PDFKit
 
-enum Contrasena {
+public enum Contrasena {
+    /// Los archivos que no tienen una contraseña en la lista, para avisarlo antes de empezar.
+    public static func sinClave(_ urls: [URL], en lista: URL) async throws -> [URL] {
+        let claves = try await Self.lista(lista)
+        return urls.filter { (try? buscar($0, en: claves)) == nil }
+    }
+
     static func proteger(_ url: URL, _ o: Opciones, en carpeta: URL?) throws -> Resultado {
         guard !o.clave.isEmpty else { throw ErrorPDF("Escribe la contraseña.") }
         let paginas = try Archivos.abrir(url).pageCount
         return try guardar(try Archivos.abrirEstructura(url), url, paginas, clave: o.clave, o, .proteger, carpeta)
+    }
+
+    /// Las contraseñas de una lista, por el nombre del archivo. Es nil si el mismo nombre está con dos distintas.
+    static func lista(_ url: URL) async throws -> [String: String?] {
+        var r: [String: String?] = [:]
+        for f in try await Tabla.leer(url) where f.count > 1 && !f[0].isEmpty && !f[1].isEmpty {
+            let n = llave(f[0])
+            if let antes = r[n], antes != f[1] { r[n] = .some(nil) } else { r[n] = f[1] }
+        }
+        guard !r.isEmpty else { throw ErrorPDF("\(url.lastPathComponent) tiene que traer el nombre de cada archivo en la primera columna y su contraseña en la segunda.") }
+        return r
+    }
+
+    /// El nombre de un archivo sin la extensión ni la diferencia entre mayúsculas y minúsculas.
+    private static func llave(_ nombre: String) -> String {
+        let n = (nombre as NSString).lastPathComponent.precomposedStringWithCanonicalMapping.lowercased()
+        return n.hasSuffix(".pdf") ? String(n.dropLast(4)) : n
+    }
+
+    static func buscar(_ url: URL, en lista: [String: String?]) throws -> String {
+        guard let c = lista[llave(url.lastPathComponent)] else { throw ErrorPDF("\(url.lastPathComponent) no está en la lista de contraseñas.") }
+        guard let c else { throw ErrorPDF("\(url.lastPathComponent) está en la lista con dos contraseñas distintas.") }
+        return c
     }
 
     static func cambiar(_ url: URL, _ o: Opciones, en carpeta: URL?) throws -> Resultado {

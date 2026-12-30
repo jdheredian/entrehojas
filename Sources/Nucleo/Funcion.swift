@@ -116,6 +116,9 @@ public struct Opciones: Codable, Equatable, Sendable {
     public enum FormatoImagen: String, Codable, CaseIterable, Sendable { case jpg, png }
     public enum TamanoHoja: String, Codable, CaseIterable, Sendable { case comoImagen, carta, a4 }
 
+    /// Al unir, un PDF por cada carpeta de donde vienen los archivos. No se usa en los flujos.
+    public var unirPorCarpeta = false
+
     public var division = Division.cadaTantas
     public var cadaTantas = 1
     public var rangos = ""
@@ -161,6 +164,8 @@ public struct Opciones: Codable, Equatable, Sendable {
     public var claveNueva = ""
     /// Las de otros grupos de archivos. En cada archivo se prueban todas, así que no hay que decir cuál es de cuál.
     public var otrasClaves: [OtraClave] = []
+    /// El Excel o CSV con la contraseña de cada archivo. Tampoco se guarda.
+    public var listaClaves: URL?
     public var permitirImprimir = true
     public var permitirCopiar = true
 

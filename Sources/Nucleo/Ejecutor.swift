@@ -42,7 +42,52 @@ public enum Ejecutor {
     /// Corre una función sobre uno o varios archivos. Si uno falla, sigue con los demás y lo informa.
     public static func correr(_ f: Funcion, _ urls: [URL], _ o: Opciones, en carpeta: URL?, _ progreso: Progreso = Progreso()) async throws -> Resultado {
         guard !urls.isEmpty else { throw ErrorPDF("Agrega al menos un archivo.") }
+        if f == .unir, o.unirPorCarpeta {
+            return try await cadaGrupo(porCarpeta(urls), progreso) { try Paginas.unirCarpeta($0, en: carpeta, $1) }
+        }
+        if f == .proteger, let lista = o.listaClaves {
+            let claves = try await Contrasena.lista(lista)
+            return try await cadaGrupo(urls.map { [$0] }, progreso) { g, _ in
+                var o = o
+                o.clave = try Contrasena.buscar(g[0], en: claves)
+                return try Contrasena.proteger(g[0], o, en: carpeta)
+            }
+        }
         return try await cadaGrupo(f.junta ? [urls] : urls.map { [$0] }, progreso) { try await uno(f, $0, o, carpeta, $1) }
+    }
+
+    /// Los archivos de cada carpeta, en el orden de la lista.
+    public static func porCarpeta(_ urls: [URL]) -> [[URL]] {
+        var orden: [URL] = [], grupos: [URL: [URL]] = [:]
+        for u in urls {
+            let c = u.deletingLastPathComponent().standardizedFileURL
+            if grupos[c] == nil { orden.append(c) }
+            grupos[c, default: []].append(u)
+        }
+        return orden.map { grupos[$0]! }
+    }
+
+    /// Censura en cada archivo sus propias zonas. Los que la persona no ha revisado no se tocan, y el resultado lo dice.
+    public static func censurar(_ archivos: [(url: URL, zonas: [Int: [CGRect]])], sinRevisar: [URL] = [], en carpeta: URL?, _ progreso: Progreso = Progreso()) async throws -> Resultado {
+        let zonas = Dictionary(archivos.map { ($0.url, $0.zonas) }) { $1 }
+        var r = try await cadaGrupo(archivos.map { [$0.url] }, progreso) { g, _ in try Censurar.aplicar(g[0], zonas[g[0]]!, en: carpeta) }
+        if !sinRevisar.isEmpty {
+            r.fallas += sinRevisar.map { Falla(archivo: $0, mensaje: tr("Falta revisarlo.")) }
+            r.avisos.insert(sinRevisar.count == 1 ? tr("Quedó 1 archivo sin censurar porque falta revisarlo.") : tr("Quedaron \(sinRevisar.count) archivos sin censurar porque falta revisarlos."), at: 0)
+        }
+        return r
+    }
+
+    /// Firma varios archivos en el sitio que se marcó en una página de `url`, según el tamaño de cada página.
+    public static func firmar(_ urls: [URL], zona: CGRect, en pagina: Int, de url: URL, enLaUltima: Bool, _ rubrica: Rubrica, certificado: Firmar.Certificado?, carpeta: URL?, _ progreso: Progreso = Progreso()) async throws -> Resultado {
+        let parte = try Paginas.parte(zona, en: pagina, de: url)
+        return try await cadaGrupo(urls.map { [$0] }, progreso) { g, _ in
+            let doc = try Archivos.abrirEstructura(g[0]), paginas = doc.paginas(), i = enLaUltima ? paginas.count - 1 : pagina
+            guard paginas.indices.contains(i) else { throw ErrorPDF("\(g[0].lastPathComponent) no tiene la página \(i + 1).") }
+            let t = doc.tamanoVisible(paginas[i])
+            let donde = CGRect(x: parte.minX * t.width, y: parte.minY * t.height, width: parte.width * t.width, height: parte.height * t.height).applying(doc.deVistaAPagina(paginas[i]))
+            return try Firmar.firmar(g[0], pagina: i, zona: donde, rubrica, certificado: certificado, en: carpeta)
+        }
     }
 
     /// Deja visible solo lo marcado en una página de `url`. En las demás páginas, y en los demás archivos, se recorta la misma parte según su tamaño.

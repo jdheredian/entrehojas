@@ -29,6 +29,12 @@ enum Captura {
             modelo.opciones.otrasClaves.append(c)
         }
         if e["BLANCAS"] != nil { modelo.opciones.quitarCuales = .blancas }
+        modelo.opciones.modelo = e["MODELO"].flatMap(Resumir.Modelo.init(rawValue:))
+        if e["PORCARPETA"] != nil { modelo.opciones.unirPorCarpeta = true }
+        modelo.opciones.listaClaves = e["LISTACLAVES"].map { URL(fileURLWithPath: $0) }
+        if let x = e["BAJANDO"].flatMap(Externo.init(rawValue:)) {
+            Programas.app.enCurso[x] = .init(avance: .init(paso: .bajando, hecho: 120_000_000, total: x.descarga), desde: Date().addingTimeInterval(-20))
+        }
         let pedidas = e["FUNCIONES"]?.split(separator: ",").map(String.init)
         for f in Funcion.allCases where pedidas?.contains(f.rawValue) ?? true {
             modelo.seccion = .funcion(f)
@@ -55,6 +61,16 @@ enum Captura {
         if pedidas?.contains("gestos3") ?? false { await manos.buscarYDibujar() }
         if pedidas?.contains("gestos4") ?? false { await manos.detectarCampos() }
         if pedidas?.contains("gestos5") ?? false { await manos.recortarVarios() }
+        if pedidas?.contains("gestos6") ?? false { await manos.censurarVarios() }
+        if pedidas?.contains("gestos7") ?? false { await manos.firmarVarios() }
+        if pedidas?.contains("gestos8") ?? false { await manos.llenarConLista() }
+        if pedidas?.contains("ajustes") ?? false {
+            let a = NSWindow(contentViewController: NSHostingController(rootView: Ajustes()))
+            a.makeKeyAndOrderFront(nil)
+            await foto(a, carpeta, "ajustes")
+            // Con Docling instalado por la app, lo desinstala.
+            if Externo.docling.esDeLaApp { await Manos(modelo: modelo, v: a, carpeta: carpeta).desinstalar() }
+        }
         if let escaneado = e["ESCANEADO"] { await manos.escanear(URL(fileURLWithPath: escaneado)) }
         modelo.destino = nil
         NSApp.terminate(nil)
@@ -203,6 +219,46 @@ private struct Manos {
         await arrastrar([CGPoint(x: 330, y: 110), CGPoint(x: 500, y: 300), CGPoint(x: 740, y: 400)])
         await correr()
         await foto("gesto-recortar-varios")
+    }
+
+    /// Busca en todos, revisa los dos primeros y censura esos.
+    func censurarVarios() async {
+        await abrir(.censurar)
+        await clic(888, 247)
+        await foto("gesto-censurar-varios-1")
+        await clic(937, 478)
+        try? await Task.sleep(for: .milliseconds(1500))
+        await foto("gesto-censurar-varios-2")
+        for _ in 0..<2 { await clic(964, 330) }
+        await foto("gesto-censurar-varios-3")
+        await correr()
+        await foto("gesto-censurar-varios-4")
+    }
+
+    func firmarVarios() async {
+        await abrir(.firmar)
+        await arrastrar((0...24).map { i in CGPoint(x: 900 + Double(i) * 9, y: 300 + 35 * sin(Double(i) / 2)) })
+        await arrastrar([CGPoint(x: 500, y: 550), CGPoint(x: 600, y: 600), CGPoint(x: 720, y: 640)])
+        await clic(888, 580)
+        await foto("gesto-firmar-varios-1")
+        await correr()
+        await foto("gesto-firmar-varios-2")
+    }
+
+    func desinstalar() async {
+        await clic(650, 409)
+        await foto("ajustes-pregunta")
+        await clic(650, 409)
+        try? await Task.sleep(for: .milliseconds(800))
+        await foto("ajustes-quitado")
+    }
+
+    /// La lista llega por LISTA, porque aquí no se puede usar la ventana para escoger archivos.
+    func llenarConLista() async {
+        await abrir(.formularios)
+        await foto("gesto-llenar-1")
+        await correr()
+        await foto("gesto-llenar-2")
     }
 
     /// Entrega un archivo como lo hace el iPhone al escanear.

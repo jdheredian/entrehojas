@@ -101,40 +101,23 @@ struct BarraLateral: View {
 }
 
 struct Ajustes: View {
-    @State private var cambio = 0
-
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             IdiomaDeLaApp()
-            Text("Programas que la app usa si están instalados").font(.letra(15, .semibold))
-            Text("No vienen dentro de la app por su licencia o por su tamaño. Todos trabajan en este equipo.").foregroundStyle(Estilo.suave)
-            ForEach(Externo.allCases, id: \.self) { e in
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(e.nombre).font(.letra(13, .medium))
-                        Text(e.paraQue).font(.letra(12)).foregroundStyle(Estilo.suave)
-                    }
-                    .frame(width: 210, alignment: .leading)
-                    Text(e.ruta?.path ?? tr("No está. Se instala con: \(e.comoInstalar)"))
-                        .font(.letra(12)).foregroundStyle(Estilo.suave).textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Button("Escoger…") {
-                        let p = NSOpenPanel()
-                        p.treatsFilePackagesAsDirectories = true
-                        p.showsHiddenFiles = true
-                        p.message = tr("Escoge el programa de \(e.nombre)")
-                        if p.runModal() == .OK { e.fijar(p.url) }
-                        cambio += 1
-                    }
-                    .buttonStyle(BotonSimple())
+            Text("Programas que se instalan aparte").font(.letra(15, .semibold))
+            Text("No vienen dentro de la app por su licencia o por su tamaño. Todos trabajan en este equipo. La app solo desinstala los que instaló ella.")
+                .foregroundStyle(Estilo.suave).fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: 0) {
+                ForEach(Externo.allCases, id: \.self) { e in
+                    Rectangle().fill(Estilo.linea).frame(height: 1)
+                    FilaPrograma(e: e)
                 }
             }
-            .id(cambio)
         }
         .font(.letra(13))
         .foregroundStyle(Estilo.tinta)
         .padding(24)
-        .frame(width: 680)
+        .frame(width: 720)
         .background(Estilo.fondo)
     }
 }
@@ -150,7 +133,8 @@ private struct IdiomaDeLaApp: View {
                 SelectorIdioma(idioma: $elegido).frame(width: 180)
                 Button("Volver a abrir la app") { volverAAbrir() }.buttonStyle(BotonSimple()).disabled(elegido == .deLaApp)
             }
-            Text("También es el idioma con el que empiezan el OCR, la lectura de cifras y los resúmenes. En cada función se puede escoger otro.").foregroundStyle(Estilo.suave)
+            Text("También es el idioma con el que empiezan el OCR, la lectura de cifras y los resúmenes. En cada función se puede escoger otro.")
+                .foregroundStyle(Estilo.suave).fixedSize(horizontal: false, vertical: true)
         }
         .onChange(of: elegido) { UserDefaults.standard.set([elegido.rawValue], forKey: "AppleLanguages") }
     }

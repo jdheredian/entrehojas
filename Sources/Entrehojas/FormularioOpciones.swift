@@ -1,20 +1,23 @@
 import Nucleo
 import SwiftUI
 import Translation
+import UniformTypeIdentifiers
 
 /// Lo que se puede escoger en cada función. También se usa en los pasos de un flujo.
 struct FormularioOpciones: View {
     let funcion: Funcion
     @Binding var o: Opciones
     var enFlujo = false
+    @Environment(Modelo.self) private var modelo
 
-    static func tiene(_ f: Funcion) -> Bool {
-        ![.unir, .reparar, .pdfAMarkdown].contains(f)
+    static func tiene(_ f: Funcion, enFlujo: Bool = false) -> Bool {
+        ![.reparar, .pdfAMarkdown].contains(f) && !(enFlujo && f == .unir)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             switch funcion {
+            case .unir: unir
             case .dividir: dividir
             case .girar: girar
             case .quitarPaginas: cuales($o.quitarCuales, [.escritas, .primera, .ultima, .blancas])
@@ -52,6 +55,17 @@ struct FormularioOpciones: View {
 
     private func entero(_ v: Binding<Int>, _ unidad: String, _ rango: ClosedRange<Int>) -> some View {
         numero(Binding { Double(v.wrappedValue) } set: { v.wrappedValue = Int(max(Double(rango.lowerBound), min($0, Double(rango.upperBound)))) }, unidad, Double(rango.lowerBound)...Double(rango.upperBound))
+    }
+
+    private var unir: some View {
+        let n = Ejecutor.porCarpeta(modelo.utiles).count
+        return Campo(nombre: tr("Qué sale"), ayuda: !o.unirPorCarpeta ? nil : n < 2 ? tr("Cada PDF lleva el nombre de su carpeta. Arrastra una carpeta con subcarpetas, o varias a la vez.") : tr("Salen \(n) PDF, cada uno con el nombre de su carpeta.")) {
+            Picker("", selection: $o.unirPorCarpeta) {
+                Text("Un solo PDF con todos").tag(false)
+                Text("Un PDF por cada carpeta").tag(true)
+            }
+            .pickerStyle(.radioGroup).labelsHidden()
+        }
     }
 
     private var office: some View {
@@ -255,8 +269,29 @@ struct FormularioOpciones: View {
     }
 
     @ViewBuilder private var proteger: some View {
-        if !enFlujo { clave(tr("Contraseña"), Self.reglasClave) }
+        if !enFlujo {
+            Campo(nombre: tr("Qué contraseña")) {
+                Picker("", selection: Binding { o.listaClaves != nil } set: { if $0 { escogerLista() } else { o.listaClaves = nil } }) {
+                    Text("La misma en todos").tag(false)
+                    Text("Una por archivo, de una lista…").tag(true)
+                }
+                .pickerStyle(.radioGroup).labelsHidden()
+            }
+            if let lista = o.listaClaves {
+                HStack {
+                    Button("Cambiar…", action: escogerLista).buttonStyle(BotonSimple())
+                    Text(lista.lastPathComponent).lineLimit(1).truncationMode(.middle).foregroundStyle(Estilo.suave)
+                }
+                CuantosConClave(lista: lista, urls: modelo.utiles)
+            } else {
+                clave(tr("Contraseña"), Self.reglasClave)
+            }
+        }
         permisos
+    }
+
+    private func escogerLista() {
+        if let u = escogerTabla(tr("Un Excel o CSV con el nombre de cada archivo en la primera columna y su contraseña en la segunda.")) { o.listaClaves = u }
     }
 
     @ViewBuilder private var cambiarClave: some View {
@@ -304,6 +339,35 @@ struct FormularioOpciones: View {
 
     private func clave(_ nombre: String, _ ayuda: String?) -> some View {
         Campo(nombre: nombre, ayuda: ayuda) { SecureField("", text: $o.clave) }
+    }
+}
+
+/// Pide un Excel o CSV. El mensaje dice qué tiene que traer.
+@MainActor func escogerTabla(_ mensaje: String) -> URL? {
+    let p = NSOpenPanel()
+    p.allowedContentTypes = Tabla.entradas.compactMap { UTType(filenameExtension: $0) }
+    p.message = mensaje
+    return p.runModal() == .OK ? p.url : nil
+}
+
+/// Compara la lista de contraseñas con los archivos, para saber antes de empezar cuáles faltan.
+private struct CuantosConClave: View {
+    let lista: URL
+    let urls: [URL]
+    @State private var texto = ""
+    @State private var falla = false
+
+    var body: some View {
+        Text(texto).font(.letra(11.5)).foregroundStyle(falla ? Estilo.error : Estilo.suave).fixedSize(horizontal: false, vertical: true)
+            .task(id: [lista] + urls) {
+                do {
+                    let faltan = try await Contrasena.sinClave(urls, en: lista)
+                    falla = !faltan.isEmpty
+                    texto = urls.isEmpty ? tr("La lista se leyó bien. Agrega los archivos.")
+                        : faltan.isEmpty ? tr("Todos los archivos están en la lista.")
+                        : tr("Sin contraseña en la lista: \(faltan.count) de \(urls.count). \(faltan.prefix(3).map(\.lastPathComponent).joined(separator: ", ")). Esos no se procesan.")
+                } catch { (falla, texto) = (true, error.localizedDescription) }
+            }
     }
 }
 
@@ -366,7 +430,8 @@ struct ModeloResumen: View {
     private var elegido: Resumir.Modelo { o.modelo ?? sugerido }
 
     var body: some View {
-        Campo(nombre: tr("Modelo"), ayuda: falla ?? estado?.texto) {
+        // Si falta instalarlo, eso ya lo dice el botón.
+        Campo(nombre: tr("Modelo"), ayuda: falla ?? ([.ollamaSinInstalar, .ollamaSinModelos].contains(estado) ? nil : estado?.texto)) {
             Picker("", selection: Binding { elegido } set: { o.modelo = $0 }) {
                 Text("Apple Intelligence").tag(Resumir.Modelo.apple)
                 Text("Ollama").tag(Resumir.Modelo.ollama)
@@ -379,12 +444,16 @@ struct ModeloResumen: View {
                 NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Siri-Settings.extension")!)
             }
             .buttonStyle(BotonSimple())
+        case .ollamaSinInstalar: InstalarPrograma(e: .ollama)
+        case .ollamaSinModelos: InstalarPrograma(e: .ollama, soloModelo: true)
+        case .ollamaCerrado where Programas.app.enCurso[.ollama] != nil: InstalarPrograma(e: .ollama)
         case .ollamaCerrado:
             Button(abriendo ? "Abriendo Ollama" : "Abrir Ollama") { abrir() }.buttonStyle(BotonSimple()).disabled(abriendo)
         default: EmptyView()
         }
         Campo(nombre: tr("Escribir el resumen en")) { SelectorIdioma(idioma: $o.idiomaResumen) }
             .task(id: elegido) { await revisar() }
+            .onChange(of: Programas.app.enCurso[.ollama] == nil) { Task { await revisar() } }
             // Al volver de Ajustes del Sistema o de la Terminal puede haber cambiado.
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in Task { await revisar() } }
     }
