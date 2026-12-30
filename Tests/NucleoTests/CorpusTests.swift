@@ -71,9 +71,15 @@ import Testing
                 }
             }
             let x = titulos(a, a.outlineRoot).compactMap { s, k in k.flatMap { lugar[$0] }.map { "\(s) \($0)" } }
-            var y = titulos(b, b.outlineRoot).compactMap { s, k in k.map { "\(s) \($0)" } }
-            if de.count < total { y = y.filter(Set(x).contains) }
-            #expect(y.prefix(x.count) == x[...], "\(n): \(que) cambia el índice, \(x.count) y \(y.count) títulos")
+            let y = titulos(b, b.outlineRoot).compactMap { s, k in k.map { "\(s) \($0)" } }
+            if de.count < total {
+                // Un título de una página que ya no está se conserva si tiene subtítulos, así que puede haber otros en medio.
+                var faltan = x[...]
+                for s in y where s == faltan.first { faltan.removeFirst() }
+                #expect(faltan.isEmpty, "\(n): \(que) pierde o cambia de orden un título, \(faltan.first ?? "")")
+            } else {
+                #expect(y.prefix(x.count) == x[...], "\(n): \(que) cambia el índice, \(x.count) y \(y.count) títulos")
+            }
         }
         let alReves = Array((0..<total).reversed())
         comparar(try Paginas.organizar(url, alReves.map { PaginaPuesta(indice: $0) }, en: t.carpeta).archivos[0], alReves, "organizar")
@@ -85,7 +91,15 @@ import Testing
             let partes = try Paginas.dividir(url, o, en: t.carpeta, Progreso()).archivos
             comparar(partes[0], Array(0..<o.cadaTantas), "dividir")
             comparar(partes[1], Array(o.cadaTantas..<total), "dividir")
+            o.quitarCuales = .primera
+            comparar(try Paginas.quitar(url, o, en: t.carpeta, Progreso()).archivos[0], Array(1..<total), "quitar")
         }
+        // Un giro a la derecha y otro a la izquierda dejan el documento como estaba.
+        var o = Opciones()
+        let girado = try Paginas.girar(url, o, en: t.carpeta, Progreso()).archivos[0], d = PDFDocument(url: girado)!
+        #expect((0..<total).allSatisfy { d.page(at: $0)!.rotation == (a.page(at: $0)!.rotation + 90) % 360 }, "\(n): girar no gira todas las páginas")
+        o.giroPaginas = 270
+        comparar(try Paginas.girar(girado, o, en: t.carpeta, Progreso()).archivos[0], Array(0..<total), "girar")
     }
 
     /// Censura una palabra en todo el documento y la busca después con otro programa.

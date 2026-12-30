@@ -16,6 +16,8 @@ struct FormularioOpciones: View {
         VStack(alignment: .leading, spacing: 16) {
             switch funcion {
             case .dividir: dividir
+            case .girar: girar
+            case .quitarPaginas: cuales($o.quitarCuales, [.escritas, .primera, .ultima, .blancas])
             case .recortar: recortar
             case .numerar: numerar
             case .marcaDeAgua: marca
@@ -28,7 +30,7 @@ struct FormularioOpciones: View {
             case .pdfAPdfA: pdfA
             case .proteger: proteger
             case .cambiarClave: cambiarClave
-            case .desbloquear: if !enFlujo { clave(tr("Contraseña del PDF"), nil) }
+            case .desbloquear: if !enFlujo { desbloquear }
             case .traducir: SelectorIdiomas(o: $o)
             case .resumir: ModeloResumen(o: $o)
             case .pdfAWord, .pdfAPowerPoint: idioma(tr("Se usa para leer las páginas escaneadas."))
@@ -82,6 +84,41 @@ struct FormularioOpciones: View {
             Text("Usa el índice que trae el PDF, el que se ve al lado de las páginas. No es la página con la tabla de contenido.").font(.letra(11.5)).foregroundStyle(Estilo.suave)
         case .blancas:
             Text("Sirve cuando se escanean varios documentos seguidos con una hoja en blanco entre ellos. Las hojas en blanco no se guardan.").font(.letra(11.5)).foregroundStyle(Estilo.suave)
+        }
+    }
+
+    @ViewBuilder private var girar: some View {
+        Campo(nombre: tr("Giro")) {
+            Picker("", selection: $o.giroPaginas) {
+                Text("A la derecha").tag(90)
+                Text("A la izquierda").tag(270)
+                Text("Media vuelta").tag(180)
+            }
+            .pickerStyle(.radioGroup).labelsHidden()
+        }
+        cuales($o.girarCuales, [.todas, .primera, .ultima, .escritas])
+    }
+
+    /// Qué páginas de cada archivo se cambian.
+    @ViewBuilder private func cuales(_ v: Binding<Opciones.Cuales>, _ opciones: [Opciones.Cuales]) -> some View {
+        Campo(nombre: tr("Páginas")) {
+            Picker("", selection: v) {
+                ForEach(opciones, id: \.self) { c in
+                    switch c {
+                    case .todas: Text("Todas")
+                    case .primera: Text("La primera")
+                    case .ultima: Text("La última")
+                    case .blancas: Text("Las que están en blanco")
+                    case .escritas: Text("Las que escribas")
+                    }
+                }
+            }
+            .pickerStyle(.radioGroup).labelsHidden()
+        }
+        if v.wrappedValue == .escritas {
+            Campo(nombre: tr("Números de página"), ayuda: tr("Por ejemplo, 1-3, 5 o 8- para ir de la 8 a la última. Si un PDF no tiene esas páginas, no se cambia y la lista lo dice.")) {
+                TextField("1-3, 5, 8-", text: $o.paginas)
+            }
         }
     }
 
@@ -225,7 +262,37 @@ struct FormularioOpciones: View {
     @ViewBuilder private var cambiarClave: some View {
         clave(tr("Contraseña actual"), nil)
         Campo(nombre: tr("Contraseña nueva"), ayuda: Self.reglasClave) { SecureField("", text: $o.claveNueva) }
+        otrasClaves(conNueva: true)
         permisos
+    }
+
+    @ViewBuilder private var desbloquear: some View {
+        clave(tr("Contraseña del PDF"), nil)
+        otrasClaves(conNueva: false)
+    }
+
+    /// Las contraseñas de los demás grupos de archivos.
+    @ViewBuilder private func otrasClaves(conNueva: Bool) -> some View {
+        ForEach($o.otrasClaves) { x in
+            let n = (o.otrasClaves.firstIndex { $0.id == x.wrappedValue.id } ?? 0) + 2
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("Grupo \(n)").font(.letra(12, .medium))
+                    Spacer()
+                    Button("Quitar") { o.otrasClaves.removeAll { $0.id == x.wrappedValue.id } }.buttonStyle(BotonSimple())
+                }
+                Campo(nombre: conNueva ? tr("Contraseña actual") : tr("Contraseña del PDF")) { SecureField("", text: x.actual) }
+                if conNueva {
+                    Campo(nombre: tr("Contraseña nueva"), ayuda: tr("Si la dejas vacía, queda la misma del primer grupo.")) { SecureField("", text: x.nueva) }
+                }
+            }
+            .padding(12)
+            .background(Estilo.superficie, in: RoundedRectangle(cornerRadius: Estilo.radio))
+            .overlay(RoundedRectangle(cornerRadius: Estilo.radio).stroke(Estilo.linea))
+        }
+        Campo(nombre: tr("PDF con otra contraseña"), ayuda: tr("Si un grupo de archivos tiene otra, agrégala. La app prueba todas en cada PDF, así que no tienes que separarlos.")) {
+            Button("Agregar otra contraseña") { o.otrasClaves.append(OtraClave()) }.buttonStyle(BotonSimple())
+        }
     }
 
     private static let reglasClave = tr("Hasta 32 letras sin tilde ni eñe, números y signos. Si la olvidas, el PDF no se puede abrir.")

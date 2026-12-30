@@ -23,6 +23,12 @@ enum Captura {
         await foto(v, carpeta, "vacia")
         modelo.agregar((e["ARCHIVOS"] ?? "").split(separator: ":").map { URL(fileURLWithPath: String($0)) })
         (modelo.opciones.clave, modelo.opciones.claveNueva) = (e["CLAVE"] ?? "", e["CLAVENUEVA"] ?? "")
+        for x in (e["OTRASCLAVES"] ?? "").split(separator: ":") {
+            var c = OtraClave()
+            c.actual = String(x)
+            modelo.opciones.otrasClaves.append(c)
+        }
+        if e["BLANCAS"] != nil { modelo.opciones.quitarCuales = .blancas }
         let pedidas = e["FUNCIONES"]?.split(separator: ",").map(String.init)
         for f in Funcion.allCases where pedidas?.contains(f.rawValue) ?? true {
             modelo.seccion = .funcion(f)
@@ -48,6 +54,7 @@ enum Captura {
         if pedidas?.contains("gestos2") ?? false { await manos.organizarYLlenar() }
         if pedidas?.contains("gestos3") ?? false { await manos.buscarYDibujar() }
         if pedidas?.contains("gestos4") ?? false { await manos.detectarCampos() }
+        if pedidas?.contains("gestos5") ?? false { await manos.recortarVarios() }
         if let escaneado = e["ESCANEADO"] { await manos.escanear(URL(fileURLWithPath: escaneado)) }
         modelo.destino = nil
         NSApp.terminate(nil)
@@ -188,6 +195,14 @@ private struct Manos {
         await foto("gesto-detectar-campos")
         await correr()
         await foto("gesto-detectar-guardado")
+    }
+
+    func recortarVarios() async {
+        await abrir(.recortar)
+        await clic(888, 247)
+        await arrastrar([CGPoint(x: 330, y: 110), CGPoint(x: 500, y: 300), CGPoint(x: 740, y: 400)])
+        await correr()
+        await foto("gesto-recortar-varios")
     }
 
     /// Entrega un archivo como lo hace el iPhone al escanear.

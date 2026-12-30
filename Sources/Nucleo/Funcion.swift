@@ -2,7 +2,7 @@ import Foundation
 
 /// Todo lo que la app sabe hacer.
 public enum Funcion: String, CaseIterable, Codable, Identifiable, Sendable {
-    case unir, dividir, organizar, recortar
+    case unir, dividir, organizar, girar, quitarPaginas, recortar
     case editarTexto, numerar, marcaDeAgua, formularios, comparar
     case imagenesAPdf, officeAPdf, htmlAPdf
     case pdfAWord, pdfAExcel, pdfAPowerPoint, pdfAImagenes, pdfAMarkdown, pdfAPdfA
@@ -17,6 +17,8 @@ public enum Funcion: String, CaseIterable, Codable, Identifiable, Sendable {
         case .unir: tr("Unir PDF")
         case .dividir: tr("Dividir PDF")
         case .organizar: tr("Organizar páginas")
+        case .girar: tr("Girar páginas")
+        case .quitarPaginas: tr("Quitar páginas")
         case .recortar: tr("Recortar márgenes")
         case .editarTexto: tr("Editar PDF")
         case .numerar: tr("Numerar páginas")
@@ -51,6 +53,8 @@ public enum Funcion: String, CaseIterable, Codable, Identifiable, Sendable {
         case .unir: tr("unido")
         case .dividir: tr("parte")
         case .organizar: tr("organizado")
+        case .girar: tr("girado")
+        case .quitarPaginas: tr("con menos páginas")
         case .recortar: tr("recortado")
         case .editarTexto: tr("editado")
         case .numerar: tr("numerado")
@@ -87,13 +91,23 @@ public enum Funcion: String, CaseIterable, Codable, Identifiable, Sendable {
 
     /// Las que reciben un PDF, devuelven un PDF y no necesitan que alguien marque algo en la página.
     public static let encadenables: [Funcion] = [
-        .unir, .recortar, .numerar, .marcaDeAgua, .comprimir, .reparar, .ocr, .pdfAPdfA, .proteger, .desbloquear,
+        .unir, .girar, .quitarPaginas, .recortar, .numerar, .marcaDeAgua, .comprimir, .reparar, .ocr, .pdfAPdfA, .proteger, .desbloquear,
     ]
+}
+
+/// La contraseña de otro grupo de archivos y la que la reemplaza. Si la nueva queda vacía, se usa la del primer grupo.
+public struct OtraClave: Equatable, Identifiable, Sendable {
+    public let id = UUID()
+    public var actual = ""
+    public var nueva = ""
+
+    public init() {}
 }
 
 /// Lo que se puede escoger en cada función. Cada una usa solo lo suyo.
 public struct Opciones: Codable, Equatable, Sendable {
     public enum Division: String, Codable, CaseIterable, Sendable { case cadaTantas, rangos, texto, indice, blancas }
+    public enum Cuales: String, Codable, CaseIterable, Sendable { case todas, primera, ultima, blancas, escritas }
     public enum Lugar: String, Codable, CaseIterable, Sendable {
         case arribaIzquierda, arribaCentro, arribaDerecha, abajoIzquierda, abajoCentro, abajoDerecha
     }
@@ -106,6 +120,12 @@ public struct Opciones: Codable, Equatable, Sendable {
     public var cadaTantas = 1
     public var rangos = ""
     public var textoDivision = ""
+
+    /// Las páginas que se giran o se quitan. Las escritas van en `paginas`, como "1-3, 5".
+    public var girarCuales = Cuales.todas
+    public var quitarCuales = Cuales.escritas
+    public var paginas = ""
+    public var giroPaginas = 90
 
     public var margenArriba = 0.0, margenAbajo = 0.0, margenIzquierda = 0.0, margenDerecha = 0.0
 
@@ -139,6 +159,8 @@ public struct Opciones: Codable, Equatable, Sendable {
     /// Las contraseñas no se guardan en ningún archivo.
     public var clave = ""
     public var claveNueva = ""
+    /// Las de otros grupos de archivos. En cada archivo se prueban todas, así que no hay que decir cuál es de cuál.
+    public var otrasClaves: [OtraClave] = []
     public var permitirImprimir = true
     public var permitirCopiar = true
 
@@ -152,7 +174,7 @@ public struct Opciones: Codable, Equatable, Sendable {
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
-        case division, cadaTantas, rangos, textoDivision, margenArriba, margenAbajo, margenIzquierda, margenDerecha
+        case division, cadaTantas, rangos, textoDivision, girarCuales, quitarCuales, paginas, giroPaginas, margenArriba, margenAbajo, margenIzquierda, margenDerecha
         case lugar, formatoNumero, primerNumero, desdePagina, tamanoNumero
         case textoMarca, imagenMarca, opacidad, giroMarca, tamanoMarca, mosaico, marcaDebajo
         case compresion, formatoImagen, puntosPorPulgada, soloImagenesDentro, hoja, margenHoja, ocrEnTodas, idiomaDocumento, versionPdfA

@@ -113,13 +113,58 @@ public enum Paginas {
         return Resultado(archivos: [salida])
     }
 
-    /// Deja visible solo lo marcado en una página. En las demás se recorta la misma parte, según su tamaño.
-    public static func recortar(_ url: URL, marca: CGRect, en pagina: Int, soloEsa: Bool, carpeta: URL?) throws -> Resultado {
+    /// Las páginas que se escogieron, desde 0. Cada archivo tiene las suyas, porque la última o las blancas cambian de uno a otro.
+    private static func escogidas(_ c: Opciones.Cuales, _ o: Opciones, _ doc: PDFDocument, _ progreso: Progreso) throws -> Set<Int> {
+        let n = doc.pageCount
+        switch c {
+        case .todas: return Set(0..<n)
+        case .primera: return [0]
+        case .ultima: return [n - 1]
+        case .blancas:
+            return Set(try (0..<n).filter { i in
+                try progreso.paso(i, de: n)
+                return autoreleasepool { PorContenido.esBlanca(doc.page(at: i)!) }
+            })
+        case .escritas:
+            let r = Set(try Archivos.rangos(o.paginas, total: n).joined())
+            guard !r.isEmpty else { throw ErrorPDF("Escribe qué páginas, por ejemplo 1-3, 5.") }
+            return r
+        }
+    }
+
+    /// Gira las páginas escogidas sin tocar nada más del documento.
+    static func girar(_ url: URL, _ o: Opciones, en carpeta: URL?, _ progreso: Progreso) throws -> Resultado {
+        let (vista, f) = try fuente(url), doc = f.doc
+        for i in try escogidas(o.girarCuales, o, vista, progreso) {
+            let p = doc.paginas()[i], giro = doc.caja(p).giro
+            doc.editarDic(p) { $0["Rotate"] = .entero((giro + o.giroPaginas + 360) % 360) }
+        }
+        let salida = Archivos.salida(para: url, sufijo: Funcion.girar.sufijo, en: carpeta)
+        try guardar(doc, en: salida)
+        return Resultado(archivos: [salida])
+    }
+
+    static func quitar(_ url: URL, _ o: Opciones, en carpeta: URL?, _ progreso: Progreso) throws -> Resultado {
+        let vista = try Archivos.abrir(url), fuera = try escogidas(o.quitarCuales, o, vista, progreso), n = url.lastPathComponent
+        guard !fuera.isEmpty else { throw ErrorPDF("\(n) no tiene páginas en blanco.") }
+        guard fuera.count < vista.pageCount else { throw ErrorPDF("\(n) quedaría sin páginas.") }
+        var r = try sacar(url, (0..<vista.pageCount).filter { !fuera.contains($0) }.map { PaginaPuesta(indice: $0) }, Funcion.quitarPaginas.sufijo, adjuntos: true, carpeta)
+        // Las blancas las escoge la app, así que dice cuáles fueron.
+        if o.quitarCuales == .blancas { r.avisos = [tr("Páginas quitadas de \(n): \(fuera.sorted().map { "\($0 + 1)" }.joined(separator: ", ")).")] }
+        return r
+    }
+
+    /// Qué parte de la página es la marca, de 0 a 1 desde abajo a la izquierda y como se ve en la ventana.
+    static func parte(_ marca: CGRect, en pagina: Int, de url: URL) throws -> CGRect {
         let doc = try Archivos.abrirEstructura(url), paginas = doc.paginas()
         guard pagina < paginas.count else { throw ErrorPDF("Falta la página \(pagina + 1).") }
         let t = doc.tamanoVisible(paginas[pagina]), v = marca.applying(doc.deVistaAPagina(paginas[pagina]).inverted())
-        return try recortar(url, en: carpeta, soloEsa ? [pagina] : nil) { x in
-            CGRect(x: v.minX / t.width * x.width, y: v.minY / t.height * x.height, width: v.width / t.width * x.width, height: v.height / t.height * x.height)
+        return CGRect(x: v.minX / t.width, y: v.minY / t.height, width: v.width / t.width, height: v.height / t.height)
+    }
+
+    static func recortar(_ url: URL, _ p: CGRect, solo: Int?, en carpeta: URL?) throws -> Resultado {
+        try recortar(url, en: carpeta, solo.map { [$0] }) { t in
+            CGRect(x: p.minX * t.width, y: p.minY * t.height, width: p.width * t.width, height: p.height * t.height)
         }
     }
 

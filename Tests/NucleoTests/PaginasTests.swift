@@ -38,9 +38,9 @@ import Testing
         #expect(throws: ErrorPDF.self) { try Archivos.guardar(Data(), en: a) }
     }
 
-    @Test func recortarCambiaLoVisible() throws {
+    @Test func recortarCambiaLoVisible() async throws {
         let t = try Taller(), a = try t.numerado("a", 1)
-        let r = try Paginas.recortar(a, marca: CGRect(x: 0, y: 396, width: 612, height: 396), en: 0, soloEsa: false, carpeta: nil)
+        let r = try await Ejecutor.recortar([a], marca: CGRect(x: 0, y: 396, width: 612, height: 396), en: 0, de: a, soloEsa: false, carpeta: nil)
         #expect(PDFDocument(url: r.archivos[0])!.page(at: 0)!.bounds(for: .cropBox) == CGRect(x: 0, y: 396, width: 612, height: 396))
     }
 

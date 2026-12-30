@@ -10,23 +10,26 @@ enum Contrasena {
 
     static func cambiar(_ url: URL, _ o: Opciones, en carpeta: URL?) throws -> Resultado {
         guard !o.claveNueva.isEmpty else { throw ErrorPDF("Escribe la contraseña nueva.") }
-        let (doc, paginas) = try abrir(url, o.clave)
-        return try guardar(doc, url, paginas, clave: o.claveNueva, o, .cambiarClave, carpeta)
+        let (doc, paginas, i) = try abrir(url, o), propia = i == 0 ? "" : o.otrasClaves[i - 1].nueva
+        return try guardar(doc, url, paginas, clave: propia.isEmpty ? o.claveNueva : propia, o, .cambiarClave, carpeta)
     }
 
     static func desbloquear(_ url: URL, _ o: Opciones, en carpeta: URL?) throws -> Resultado {
-        let (doc, paginas) = try abrir(url, o.clave)
+        let (doc, paginas, _) = try abrir(url, o)
         return try guardar(doc, url, paginas, clave: nil, o, .desbloquear, carpeta)
     }
 
-    /// Abre un PDF que tiene contraseña. PDFKit dice si la contraseña es esa y cuántas páginas hay.
-    private static func abrir(_ url: URL, _ clave: String) throws -> (DocPDF, Int) {
+    /// Abre un PDF que tiene contraseña con la primera que sirva, y dice cuál fue. PDFKit las prueba y cuenta las páginas.
+    private static func abrir(_ url: URL, _ o: Opciones) throws -> (DocPDF, Int, Int) {
+        let claves = [o.clave] + o.otrasClaves.map(\.actual)
         let n = url.lastPathComponent, datos = try Archivos.leer(url)
         guard let doc = PDFDocument(data: datos) else { throw ErrorPDF("\(n) no se puede abrir.") }
         guard doc.isEncrypted else { throw ErrorPDF("\(n) no tiene contraseña.") }
-        guard !doc.isLocked || doc.unlock(withPassword: clave) else { throw ErrorPDF("La contraseña de \(n) no es esa.") }
+        guard let i = doc.isLocked ? claves.firstIndex(where: { !$0.isEmpty && doc.unlock(withPassword: $0) }) : 0 else {
+            throw claves.count == 1 ? ErrorPDF("La contraseña de \(n) no es esa.") : ErrorPDF("Ninguna de las contraseñas abre \(n).")
+        }
         do {
-            return (try DocPDF(datos, clave: clave), doc.pageCount)
+            return (try DocPDF(datos, clave: claves[i]), doc.pageCount, i)
         } catch let e as ErrorPDF {
             throw ErrorPDF("\(n): \(e.mensaje)")
         }

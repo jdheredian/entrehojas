@@ -71,7 +71,7 @@ struct BarraLateral: View {
     @State private var busqueda = ""
 
     static let grupos: [(String, [Funcion])] = [
-        (tr("Páginas"), [.unir, .dividir, .organizar, .recortar, .numerar, .marcaDeAgua]),
+        (tr("Páginas"), [.unir, .dividir, .organizar, .girar, .quitarPaginas, .recortar, .numerar, .marcaDeAgua]),
         (tr("Contenido"), [.editarTexto, .formularios, .ocr, .comparar, .traducir, .resumir]),
         (tr("Convertir a PDF"), [.imagenesAPdf, .officeAPdf, .htmlAPdf]),
         (tr("Convertir desde PDF"), [.pdfAWord, .pdfAExcel, .pdfAPowerPoint, .pdfAImagenes, .pdfAMarkdown, .pdfAPdfA]),

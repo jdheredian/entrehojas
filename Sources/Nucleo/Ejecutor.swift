@@ -45,6 +45,12 @@ public enum Ejecutor {
         return try await cadaGrupo(f.junta ? [urls] : urls.map { [$0] }, progreso) { try await uno(f, $0, o, carpeta, $1) }
     }
 
+    /// Deja visible solo lo marcado en una página de `url`. En las demás páginas, y en los demás archivos, se recorta la misma parte según su tamaño.
+    public static func recortar(_ urls: [URL], marca: CGRect, en pagina: Int, de url: URL, soloEsa: Bool, carpeta: URL?, _ progreso: Progreso = Progreso()) async throws -> Resultado {
+        let parte = try Paginas.parte(marca, en: pagina, de: url)
+        return try await cadaGrupo(urls.map { [$0] }, progreso) { g, _ in try Paginas.recortar(g[0], parte, solo: soloEsa ? pagina : nil, en: carpeta) }
+    }
+
     /// Hace lo mismo con cada grupo de archivos y reúne los resultados. Lo que falla en un grupo no detiene a los demás.
     private static func cadaGrupo(_ grupos: [[URL]], _ progreso: Progreso, _ accion: ([URL], Progreso) async throws -> Resultado) async throws -> Resultado {
         if grupos.count == 1 { return try await accion(grupos[0], progreso) }
@@ -63,7 +69,8 @@ public enum Ejecutor {
             }
         }
         guard !r.archivos.isEmpty else { throw ErrorPDF(texto: motivos.joined(separator: "\n")) }
-        if !r.fallas.isEmpty { r.avisos.insert(tr("No se procesaron \(r.fallas.count) de \(grupos.count) archivos. \(motivos.joined(separator: " "))"), at: 0) }
+        let (n, porQue) = (r.fallas.count, motivos.joined(separator: " "))
+        if n > 0 { r.avisos.insert(n == 1 ? tr("No se procesó 1 de \(grupos.count) archivos. \(porQue)") : tr("No se procesaron \(n) de \(grupos.count) archivos. \(porQue)"), at: 0) }
         return r
     }
 
@@ -72,6 +79,8 @@ public enum Ejecutor {
         switch f {
         case .unir: return try Paginas.unir(urls, en: c, p)
         case .dividir: return try Paginas.dividir(url, o, en: c, p)
+        case .girar: return try Paginas.girar(url, o, en: c, p)
+        case .quitarPaginas: return try Paginas.quitar(url, o, en: c, p)
         case .recortar: return try Paginas.recortar(url, o, en: c)
         case .numerar: return try Marcas.numerar(url, o, en: c)
         case .marcaDeAgua: return try Marcas.marcaDeAgua(url, o, en: c)

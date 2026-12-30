@@ -37,7 +37,7 @@ struct PantallaPagina: View {
 
     // La zona para firmar o recortar
     @State private var zonas: [Marca] = []
-    @State private var soloEstaPagina = false
+    @State private var alcance = Alcance.estePdf
     @State private var censura = CensuraEnCurso()
     @State private var edicion = EdicionEnCurso()
     @State private var renglones: [Int: [Renglon]] = [:]
@@ -49,6 +49,8 @@ struct PantallaPagina: View {
     @State private var aplanar = false
     @State private var notaCampos = ""
 
+    /// Hasta dónde llega el recorte que se marcó.
+    enum Alcance: Hashable { case estePdf, estaPagina, todosLosPdf }
     enum Herramienta: Hashable { case llenar, campo(Formularios.Tipo), quitar }
 
     var body: some View {
@@ -82,7 +84,10 @@ struct PantallaPagina: View {
             }
             BarraAccion(verbo: funcion.verbo, activo: listo, accion: correr)
         }
-        .onChange(of: modelo.utiles, initial: true) { if url == nil || !modelo.utiles.contains(url!) { url = modelo.utiles.first } }
+        .onChange(of: modelo.utiles, initial: true) {
+            if url == nil || !modelo.utiles.contains(url!) { url = modelo.utiles.first }
+            if modelo.utiles.count < 2, alcance == .todosLosPdf { alcance = .estePdf }
+        }
         .onChange(of: url, initial: true) { abrir() }
     }
 
@@ -126,7 +131,15 @@ struct PantallaPagina: View {
         switch funcion {
         case .censurar: PanelCensurar(c: $censura, url: url, doc: doc) { irA = $0 }
         case .recortar:
-            Toggle("Recortar solo la página marcada", isOn: $soloEstaPagina)
+            let n = modelo.utiles.count
+            Campo(nombre: tr("Qué se recorta"), ayuda: alcance == .estaPagina ? nil : tr("En las demás páginas se recorta la misma parte, según el tamaño de cada una.")) {
+                Picker("", selection: $alcance) {
+                    Text("Todas las páginas de este PDF").tag(Alcance.estePdf)
+                    Text("Solo la página marcada").tag(Alcance.estaPagina)
+                    if n > 1 { Text("Todas las páginas de los \(n) PDF de la lista").tag(Alcance.todosLosPdf) }
+                }
+                .pickerStyle(.radioGroup).labelsHidden()
+            }
             Text("Lo recortado deja de verse, pero sigue en el archivo. Para borrar información usa Censurar.").font(.letra(12)).foregroundStyle(Estilo.suave)
         case .editarTexto: PanelEditar(e: $edicion, actualizar: actualizar)
         case .firmar:
@@ -262,8 +275,8 @@ struct PantallaPagina: View {
             t.correr { _ in try EditarTexto.aplicar(url, c, a, f, en: destino) }
         case .formularios: t.correrAqui { try Formularios.guardar(doc, origen: url, aplanar: aplanar, en: destino) }
         case .recortar:
-            let m = zonas[0], solo = soloEstaPagina
-            t.correr { _ in try Paginas.recortar(url, marca: m.rect, en: m.pagina, soloEsa: solo, carpeta: destino) }
+            let m = zonas[0], solo = alcance == .estaPagina, urls = alcance == .todosLosPdf ? modelo.utiles : [url]
+            t.correr { try await Ejecutor.recortar(urls, marca: m.rect, en: m.pagina, de: url, soloEsa: solo, carpeta: destino, $0) }
         case .firmar:
             let m = zonas[0], r = rubrica
             t.correr { _ in

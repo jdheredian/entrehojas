@@ -121,6 +121,12 @@
 "Contraseña actual" = "Current password";
 "Contraseña nueva" = "New password";
 "La contraseña de %@ no es esa." = "That is not the password of %@.";
+"Ninguna de las contraseñas abre %@." = "None of the passwords opens %@.";
+"PDF con otra contraseña" = "PDFs with another password";
+"Si un grupo de archivos tiene otra, agrégala. La app prueba todas en cada PDF, así que no tienes que separarlos." = "If a group of files has a different one, add it. The app tries them all on each PDF, so you do not have to sort the files.";
+"Agregar otra contraseña" = "Add Another Password";
+"Grupo %lld" = "Group %lld";
+"Si la dejas vacía, queda la misma del primer grupo." = "If you leave it empty, the one from the first group is used.";
 "%@ no tiene contraseña." = "%@ has no password.";
 "%@ no se puede abrir." = "%@ cannot be opened.";
 "El PDF tiene contraseña. Desbloquéalo primero." = "The PDF has a password. Unlock it first.";
@@ -249,11 +255,29 @@
 "\"%@\" no divide a %@, porque no aparece o solo está en la primera página. Si es un escaneado, usa primero Reconocer texto." = "\"%@\" does not split %@, because it does not appear or is only on the first page. If it is a scan, use Recognize Text first.";
 "%@ no trae un índice con capítulos. Prueba a dividirlo donde aparece un texto, por ejemplo Capítulo." = "%@ has no outline with chapters. Try splitting it where a text appears, for example Chapter.";
 "%@ no tiene páginas en blanco que separen sus partes." = "%@ has no blank pages separating its parts.";
+"%@ no tiene páginas en blanco." = "%@ has no blank pages.";
+"Páginas quitadas de %@: %@." = "Pages removed from %@: %@.";
+"%@ quedaría sin páginas." = "%@ would be left with no pages.";
+"Escribe qué páginas, por ejemplo 1-3, 5." = "Enter which pages, for example 1-3, 5.";
+"A la derecha" = "To the right";
+"A la izquierda" = "To the left";
+"Media vuelta" = "Upside down";
+"La primera" = "The first one";
+"La última" = "The last one";
+"Las que están en blanco" = "The blank ones";
+"Las que escribas" = "The ones you type";
+"Números de página" = "Page numbers";
+"1-3, 5, 8-" = "1-3, 5, 8-";
+"Por ejemplo, 1-3, 5 o 8- para ir de la 8 a la última. Si un PDF no tiene esas páginas, no se cambia y la lista lo dice." = "For example, 1-3, 5, or 8- to go from page 8 to the last one. If a PDF does not have those pages, it is not changed and the list says so.";
+"Qué se recorta" = "What to crop";
+"Todas las páginas de este PDF" = "All pages of this PDF";
+"Solo la página marcada" = "Only the marked page";
+"Todas las páginas de los %lld PDF de la lista" = "All pages of the %lld PDFs in the list";
+"En las demás páginas se recorta la misma parte, según el tamaño de cada una." = "On the other pages the same part is cropped, according to the size of each one.";
 "página" = "page";
 "páginas" = "pages";
 "Lo recortado deja de verse, pero sigue en el archivo. Para borrar información usa Censurar." = "What you crop is hidden but stays in the file. To delete information, use Redact.";
 "Lo recortado deja de verse, pero sigue dentro del archivo. Para borrar información usa Censurar." = "What was cropped is hidden but is still inside the file. To delete information, use Redact.";
-"Recortar solo la página marcada" = "Crop only the marked page";
 "Arriba" = "Top";
 "Abajo" = "Bottom";
 "Izquierda" = "Left";
@@ -375,6 +399,8 @@
 "Unir PDF" = "Merge PDF";
 "Dividir PDF" = "Split PDF";
 "Organizar páginas" = "Organize Pages";
+"Girar páginas" = "Rotate Pages";
+"Quitar páginas" = "Remove Pages";
 "Editar PDF" = "Edit PDF";
 "Recortar márgenes" = "Crop Margins";
 "Numerar páginas" = "Number Pages";
@@ -402,6 +428,8 @@
 "unido" = "merged";
 "parte" = "part";
 "organizado" = "organized";
+"girado" = "rotated";
+"con menos páginas" = "fewer pages";
 "recortado" = "cropped";
 "editado" = "edited";
 "numerado" = "numbered";
@@ -438,6 +466,8 @@
 "Marca en la página lo que quieres conservar." = "Mark on the page what you want to keep.";
 "Cambia un renglón, o agrega texto, imágenes, formas y resaltados." = "Change a line of text, or add text, images, shapes and highlights.";
 "Escribe el número en cada página." = "Writes the number on each page.";
+"Gira las mismas páginas en uno o en muchos PDF." = "Rotates the same pages in one or many PDFs.";
+"Quita las mismas páginas en uno o en muchos PDF. También encuentra las que están en blanco." = "Removes the same pages from one or many PDFs. It also finds the blank ones.";
 "Pone un texto o una imagen en todas las páginas." = "Puts a text or an image on every page.";
 "Llena los campos con un clic o agrega campos nuevos." = "Click the fields to fill them in, or add new ones.";
 "Muestra qué texto cambió entre dos versiones de un documento." = "Shows what text changed between two versions of a document.";
@@ -464,6 +494,7 @@
 /* Botones de las funciones */
 "Unir" = "Merge";
 "Dividir" = "Split";
+"Girar" = "Rotate";
 "Recortar" = "Crop";
 "Numerar" = "Number";
 "Poner marca" = "Add Watermark";
@@ -501,6 +532,7 @@
 "Quedaron %lld archivos en %@" = "%lld files saved in %@";
 "Quedaron %lld archivos en %lld carpetas" = "%lld files saved in %lld folders";
 "No se procesó" = "Not processed";
+"No se procesó 1 de %lld archivos. %@" = "1 of %lld files was not processed. %@";
 "No se procesaron %lld de %lld archivos. %@" = "%lld of %lld files were not processed. %@";
 "Dejar solo los que faltan" = "Keep Only the Rest";
 "Quita de la lista los que ya se hicieron, por ejemplo para probar otra contraseña en los demás" = "Removes the finished files from the list, for example to try another password on the rest";

@@ -24,6 +24,8 @@ extension Funcion {
         case .unir: tr("Junta varios PDF en uno, en el orden de la lista. Arrastra los archivos para cambiarlo.")
         case .dividir: tr("Separa un PDF en varios. Los archivos quedan juntos en una carpeta nueva.")
         case .organizar: tr("Arrastra las páginas para ordenarlas. Escoge una o varias para girarlas, quitarlas o sacarlas aparte.")
+        case .girar: tr("Gira las mismas páginas en uno o en muchos PDF.")
+        case .quitarPaginas: tr("Quita las mismas páginas en uno o en muchos PDF. También encuentra las que están en blanco.")
         case .recortar: tr("Marca en la página lo que quieres conservar.")
         case .editarTexto: tr("Cambia un renglón, o agrega texto, imágenes, formas y resaltados.")
         case .numerar: tr("Escribe el número en cada página.")
@@ -56,6 +58,8 @@ extension Funcion {
         switch self {
         case .unir: tr("Unir")
         case .dividir: tr("Dividir")
+        case .girar: tr("Girar")
+        case .quitarPaginas: tr("Quitar páginas")
         case .recortar: tr("Recortar")
         case .numerar: tr("Numerar")
         case .marcaDeAgua: tr("Poner marca")
