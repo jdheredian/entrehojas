@@ -25,6 +25,11 @@ import Testing
         let csv = try await pasar(t, "Año 100% d'accord #1 (v1.2).csv", "Código;Total\nDiseño;450.000\nAño;1.491.000\n".data(using: .windowsCP1252)!)
         #expect(["Código", "Diseño", "450.000", "1.491.000"].allSatisfy(csv.contains) && !csv.contains(";"), "\(csv)")
         #expect(try await pasar(t, "nota.rtf", Data(#"{\rtf1\ansi Total \'f1}"#.utf8)).contains("Total ñ"))
+        // LibreOffice agrega el nombre de la hoja y "Page 1" a lo que no trae encabezado.
+        for (n, d) in [("gastos.csv", "Rubro;Total\nArriendo;5\n"), ("gastos.xls", "<html><body><table><tr><td>Arriendo</td></tr></table></body></html>")] {
+            let r = try await pasar(t, n, Data(d.utf8))
+            #expect(r.contains("Arriendo") && !r.contains("Page") && !r.contains("gastos") && !r.contains("Sheet"), "\(r)")
+        }
         for (n, d) in [("vacio.docx", Data()), ("roto.docx", Data("PK\u{3}\u{4}no es un documento".utf8))] {
             await #expect(throws: ErrorPDF.self) { _ = try await pasar(t, n, d) }
         }

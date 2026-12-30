@@ -59,6 +59,7 @@ enum MacroOffice {
             guardar(0).Name = "FilterName"
             If doc.supportsService("com.sun.star.sheet.SpreadsheetDocument") Then
                 guardar(0).Value = "calc_pdf_Export"
+                QuitarEncabezado(doc)
                 If \(ajustar ? "True" : "False") Then AjustarAncho(doc)
             ElseIf doc.supportsService("com.sun.star.presentation.PresentationDocument") Then
                 guardar(0).Value = "impress_pdf_Export"
@@ -83,6 +84,20 @@ enum MacroOffice {
         Falla:
             Anotar("falla " & Err & " en " & Erl & " " & Error$)
             StarDesktop.terminate()
+        End Sub
+
+        ' Un CSV o una página web no traen encabezado, y LibreOffice les pone el nombre de la hoja y "Page 1".
+        Sub QuitarEncabezado(doc As Object)
+            Dim i, estilo, filtro
+            For i = 0 To UBound(doc.Args)
+                If doc.Args(i).Name = "FilterName" Then filtro = LCase(doc.Args(i).Value)
+            Next
+            If InStr(filtro, "csv") = 0 And InStr(filtro, "html") = 0 Then Exit Sub
+            For i = 0 To doc.Sheets.Count - 1
+                estilo = doc.StyleFamilies.getByName("PageStyles").getByName(doc.Sheets.getByIndex(i).PageStyle)
+                estilo.HeaderIsOn = False
+                estilo.FooterIsOn = False
+            Next
         End Sub
 
         ' Solo toca las hojas que se partirían a lo ancho.
