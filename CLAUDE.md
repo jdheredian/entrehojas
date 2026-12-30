@@ -35,7 +35,7 @@ Estas decisiones están cerradas. Solo se reabren si aparece un dato nuevo, y en
 | Firmar | GenOffice como referencia | `apps/pdf/src/main/pdf-sign.ts` |
 | Censurar | GenOffice como referencia | `apps/pdf/src/main/redaction.ts` |
 | Comprimir | GenOffice como referencia | `apps/pdf/src/main/pdf-shrink.ts` no toca las imágenes JPEG, así que hace falta otra solución para los escaneados |
-| Reparar | qpdf | |
+| Reparar | Lector propio | `Sources/Nucleo/Estructura/DocPDF.swift`. No usa qpdf, para no incluir otro programa |
 | Word, Excel y PowerPoint a PDF | LibreOffice instalado aparte | |
 | PDF a PDF/A | Ghostscript | Licencia AGPLv3, ver "Licencias" |
 | Comparar dos PDF | Código propio | |
