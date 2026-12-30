@@ -150,4 +150,28 @@ import Testing
         #expect(planos.archivos.map(\.lastPathComponent) == ["Acta 1.pdf", "Acta 2.pdf", "Acta 3.pdf"] && textos(planos.archivos[1])[0].contains("Luis/Gil"))
         #expect(throws: ErrorPDF.self) { try LlenarConLista.crear(doc.dataRepresentation()!, [tabla[0]], mapa, nombre: nil, aplanar: true, origen: a, en: nil) }
     }
+
+    /// Un listado de 80 letras por renglón, relleno con espacios. Con una letra alta y los renglones pegados, PDFKit junta un renglón lleno con el que sigue.
+    private func listado(_ t: Taller, _ renglones: [String]) throws -> URL {
+        try t.pdf("listado.pdf", [{ c in
+            for (i, r) in renglones.enumerated() { Taller.texto(r.padding(toLength: 80, withPad: " ", startingAt: 0), 16.6, 763 - 12 * Double(i), 12, "Monaco")(c) }
+        }])
+    }
+
+    @Test func unDatoPartidoEnDosRenglonesSeCensuraCompleto() async throws {
+        let t = try Taller()
+        let a = try listado(t, ["Extracto del mes de noviembre", "Para confirmar la entrega de los paquetes llame antes del viernes al 310 555 010", "2", "", "en horas de oficina. Los datos vecinos se quedan.",
+                                "Correo ana.prueba@ejemplo.org y nada más"])
+        let h = try DatosPersonales.buscar(a, Set(DatoPersonal.allCases))
+        let tel = try #require(h.first { $0.clase == .telefonos })
+        #expect(tel.texto.filter(\.isNumber) == "3105550102", "\(tel.texto)")
+        let porDato = Dictionary(grouping: h.flatMap(\.lugares), by: \.pagina).mapValues { $0.map(\.rect) }
+        let escrito = Censurar.buscar("310 555 010 2", en: PDFDocument(url: a)!)
+        for zonas in [porDato, escrito] {
+            let r = try Censurar.aplicar(a, zonas, en: t.carpeta), s = textos(r.archivos[0])[0], letras = s.filter { !$0.isWhitespace }
+            #expect(!letras.contains("310555010") && letras.contains("viernesalenhoras"), "\(s)")
+            // Tampoco se borra lo que está al lado.
+            for x in ["enhorasdeoficina.Losdatosvecinossequedan.", "Extractodelmesdenoviembre"] { #expect(letras.contains(x), "\(x) en \(s)") }
+        }
+    }
 }

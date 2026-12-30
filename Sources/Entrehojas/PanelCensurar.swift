@@ -193,9 +193,12 @@ struct PanelCensurar: View {
 
     private func buscar() {
         guard !t.enTodos else { return buscarEnTodos() }
-        guard let doc else { return }
-        let r = Censurar.buscar(buscado, en: doc), nuevas = agregar(r, a: url)
-        nota = nuevas.isEmpty ? (r.isEmpty ? tr("No aparece en el texto. Si es un escaneado, márcalo a mano.") : tr("Ya estaba marcado.")) : tr("Zonas nuevas: \(nuevas.count). Páginas donde aparece: \(r.count).")
+        let texto = buscado
+        nota = ""
+        enCada({ Censurar.buscar(texto, en: try Archivos.abrir($0)) }) { u, r in
+            let nuevas = agregar(r, a: u)
+            nota = nuevas.isEmpty ? (r.isEmpty ? tr("No aparece en el texto. Si es un escaneado, márcalo a mano.") : tr("Ya estaba marcado.")) : tr("Zonas nuevas: \(nuevas.count). Páginas donde aparece: \(r.count).")
+        }
     }
 
     /// Marca en un archivo lo que no estaba marcado.

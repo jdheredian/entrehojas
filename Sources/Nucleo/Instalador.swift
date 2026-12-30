@@ -27,7 +27,7 @@ public struct Instalador: Sendable {
         /// Lo que hay que tener libre, con lo que se baja y lo que ocupa después.
         let espacio: Int64
         /// Deja el programa listo en su carpeta con los archivos bajados, que vienen en el mismo orden.
-        let armar: @Sendable (_ carpeta: URL, _ bajados: [URL], _ avisar: Avisar) async throws -> Void
+        let armar: @Sendable (_ carpeta: URL, _ bajados: [URL], _ avisar: @escaping Avisar) async throws -> Void
     }
 
     // MARK: Dónde queda
@@ -35,13 +35,18 @@ public struct Instalador: Sendable {
     func carpeta(_ e: Externo) -> URL { base.appendingPathComponent(e.rawValue) }
     /// Esta marca se escribe al final. Sin ella la instalación quedó a medias y no se usa.
     private func marca(_ e: Externo) -> URL { carpeta(e).appendingPathComponent("listo") }
-    public func esta(_ e: Externo) -> Bool { FileManager.default.fileExists(atPath: marca(e).path) }
+    public func esta(_ e: Externo) -> Bool {
+        let fm = FileManager.default
+        return fm.fileExists(atPath: marca(e).path) && fm.isExecutableFile(atPath: carpeta(e).appendingPathComponent(e.dentro).path)
+    }
     func programa(_ e: Externo) -> URL? { esta(e) ? carpeta(e).appendingPathComponent(e.dentro) : nil }
 
     /// Cuánto ocupa en el disco, con sus modelos.
-    public func peso(_ e: Externo) -> Int64 {
+    public func peso(_ e: Externo) -> Int64 { Self.peso(carpeta(e)) }
+
+    static func peso(_ carpeta: URL) -> Int64 {
         let claves: Set<URLResourceKey> = [.totalFileAllocatedSizeKey, .isRegularFileKey]
-        guard let todos = FileManager.default.enumerator(at: carpeta(e), includingPropertiesForKeys: Array(claves)) else { return 0 }
+        guard let todos = FileManager.default.enumerator(at: carpeta, includingPropertiesForKeys: Array(claves)) else { return 0 }
         return todos.reduce(0) { n, u in
             let v = try? (u as? URL)?.resourceValues(forKeys: claves)
             return n + (v?.isRegularFile == true ? Int64(v?.totalFileAllocatedSize ?? 0) : 0)
@@ -92,6 +97,8 @@ public struct Instalador: Sendable {
     public func quitar(_ e: Externo) throws {
         let c = carpeta(e)
         guard FileManager.default.fileExists(atPath: c.path) else { return }
+        // La marca se va primero. Si la app se cierra mientras borra, lo que queda no pasa por instalado y se termina de borrar al abrirla.
+        try? FileManager.default.removeItem(at: marca(e))
         // Ollama sigue abierto después de usarse, así que primero se cierra lo que salió de esta carpeta. Si se canceló la
         // instalación de LibreOffice, también puede haber quedado su disco.
         for (programa, argumentos) in [("/usr/bin/pkill", ["-f", NSRegularExpression.escapedPattern(for: c.path + "/")]), ("/usr/bin/hdiutil", ["detach", c.appendingPathComponent("disco").path, "-force"])] {
@@ -185,7 +192,7 @@ extension Externo {
     /// Lo que se baja en total, con los modelos. Lo de Docling es la suma de sus librerías, Python y sus dos modelos.
     public var descarga: Int64 {
         let modelos: Int64 = switch self {
-        case .docling: 850_000_000
+        case .docling: 318_000_000 + Instalador.Receta.modelosDeDocling
         case .ollama: Resumir.modeloSugerido.bytes
         default: 0
         }
@@ -255,6 +262,8 @@ extension Instalador.Receta {
         try await orden("/usr/bin/tar", ["-xzf", bajados[0].path, "-C", c.path])
     }
 
+    static let modelosDeDocling: Int64 = 701_229_871
+
     private static let docling = Self(
         archivos: [A(url: "https://github.com/astral-sh/uv/releases/download/0.14.0/uv-aarch64-apple-darwin.tar.gz",
                      bytes: 14_761_448, suma: "9f29a3f22aff771cb5695eb5e3f77e359177e6d09ea0278b0aa3928ec6b63fb1")],
@@ -269,8 +278,17 @@ extension Instalador.Receta {
             "UV_PYTHON_INSTALL_DIR": c.appendingPathComponent("python").path, "UV_PYTHON_PREFERENCE": "only-managed",
             "UV_PYTHON_INSTALL_BIN": "0", "UV_CACHE_DIR": temporal.path, "UV_NO_CONFIG": "1", "UV_EXCLUDE_NEWER": "2026-12-30T00:00:00Z",
         ])
-        avisar(.init(paso: .bajandoModelo))
-        try await orden(c.appendingPathComponent("bin/docling-tools").path, ["models", "download", "-q", "-o", c.appendingPathComponent("modelos").path, "layout", "tableformer"],
+        // Quien baja los modelos no dice cuánto va, así que se mira cuánto pesa la carpeta.
+        let modelos = c.appendingPathComponent("modelos")
+        avisar(.init(paso: .bajandoModelo, total: modelosDeDocling))
+        let mirar = Task {
+            while true {
+                try await Task.sleep(for: .seconds(1))
+                avisar(.init(paso: .bajandoModelo, hecho: Instalador.peso(modelos), total: modelosDeDocling))
+            }
+        }
+        defer { mirar.cancel() }
+        try await orden(c.appendingPathComponent("bin/docling-tools").path, ["models", "download", "-q", "-o", modelos.path, "layout", "tableformer"],
                         ["HF_HOME": temporal.path, "HF_HUB_DISABLE_TELEMETRY": "1"])
         for x in [temporal, uv] { try? FileManager.default.removeItem(at: x) }
     }

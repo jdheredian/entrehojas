@@ -38,15 +38,18 @@ enum Captura {
         let pedidas = e["FUNCIONES"]?.split(separator: ",").map(String.init)
         for f in Funcion.allCases where pedidas?.contains(f.rawValue) ?? true {
             modelo.seccion = .funcion(f)
+            if e["ESPERAR"] != nil { try? await Task.sleep(for: .seconds(2)) }
             await foto(v, carpeta, f.rawValue)
         }
         if pedidas?.contains("correr") ?? true {
-            let f = e["CORRER"].flatMap(Funcion.init(rawValue:)) ?? .numerar
-            modelo.seccion = .funcion(f)
-            try? await Task.sleep(for: .milliseconds(200))
-            modelo.correr(f)
-            while modelo.trabajo.corriendo { try? await Task.sleep(for: .milliseconds(50)) }
-            await foto(v, carpeta, "terminado")
+            for f in (e["CORRER"] ?? "numerar").split(separator: ",").compactMap({ Funcion(rawValue: String($0)) }) {
+                modelo.seccion = .funcion(f)
+                try? await Task.sleep(for: .milliseconds(200))
+                modelo.correr(f)
+                try? await Task.sleep(for: .milliseconds(300))
+                while modelo.trabajo.corriendo { try? await Task.sleep(for: .milliseconds(50)) }
+                await foto(v, carpeta, "terminado-\(f.rawValue)")
+            }
         }
         if pedidas?.contains("flujos") ?? true {
             let antes = modelo.flujos
@@ -64,6 +67,8 @@ enum Captura {
         if pedidas?.contains("gestos6") ?? false { await manos.censurarVarios() }
         if pedidas?.contains("gestos7") ?? false { await manos.firmarVarios() }
         if pedidas?.contains("gestos8") ?? false { await manos.llenarConLista() }
+        if pedidas?.contains("previa") ?? false { await manos.verComoQueda((e["PREVIA"] ?? "").split(separator: ",").compactMap { Funcion(rawValue: String($0)) }) }
+        if pedidas?.contains("instalar") ?? false { await manos.instalarDocling() }
         if pedidas?.contains("ajustes") ?? false {
             let a = NSWindow(contentViewController: NSHostingController(rootView: Ajustes()))
             a.makeKeyAndOrderFront(nil)
@@ -78,11 +83,24 @@ enum Captura {
 
     static func foto(_ v: NSWindow, _ carpeta: URL, _ nombre: String) async {
         try? await Task.sleep(for: .milliseconds(900))
-        // Una app puede fotografiar su propia ventana sin pedir permiso. El SDK nuevo ya no publica esta función.
-        typealias Foto = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
-        guard let f = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage"),
-              let img = unsafeBitCast(f, to: Foto.self)(.null, 1 << 3, UInt32(v.windowNumber), 1 << 0 | 1 << 4)?.takeRetainedValue() else { return }
+        guard var img = retrato(v) else { return }
+        // La ventana del resultado es otra, así que se pinta en su sitio encima de la principal.
+        if let h = v.attachedSheet, let encima = retrato(h), let ctx = CGContext(data: nil, width: img.width, height: img.height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
+            let e = Double(img.width) / v.frame.width
+            ctx.draw(img, in: CGRect(x: 0, y: 0, width: img.width, height: img.height))
+            ctx.setFillColor(CGColor(gray: 0, alpha: 0.2))
+            ctx.fill(CGRect(x: 0, y: 0, width: img.width, height: img.height))
+            ctx.draw(encima, in: CGRect(x: (h.frame.minX - v.frame.minX) * e, y: (h.frame.minY - v.frame.minY) * e, width: h.frame.width * e, height: h.frame.height * e))
+            img = ctx.makeImage()!
+        }
         try? NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:])?.write(to: carpeta.appendingPathComponent("\(nombre).png"))
+    }
+
+    /// Una app puede fotografiar su propia ventana sin pedir permiso. El SDK nuevo ya no publica esta función.
+    private static func retrato(_ v: NSWindow) -> CGImage? {
+        typealias Foto = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+        guard let f = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
+        return unsafeBitCast(f, to: Foto.self)(.null, 1 << 3, UInt32(v.windowNumber), 1 << 0 | 1 << 4)?.takeRetainedValue()
     }
 }
 
@@ -245,11 +263,44 @@ private struct Manos {
         await foto("gesto-firmar-varios-2")
     }
 
+    /// Las funciones que no muestran solas cómo queda. Con PREVIA lo piden al abrirse.
+    func verComoQueda(_ funciones: [Funcion]) async {
+        for f in funciones {
+            await abrir(f)
+            try? await Task.sleep(for: .seconds(f.programa == nil ? 3 : 9))
+            await foto("previa-\(f.rawValue)")
+        }
+    }
+
+    /// Baja Docling de verdad, con el botón de la función, y convierte los archivos de la lista.
+    func instalarDocling() async {
+        await abrir(.pdfAMarkdown)
+        await foto("instalar-0")
+        await clic(1090, 154)
+        var n = 1
+        let inicio = Date()
+        while Programas.app.enCurso[.docling] != nil {
+            print(Int(Date().timeIntervalSince(inicio)), Programas.app.enCurso[.docling]!.texto(Date()))
+            if n < 40 { await foto("instalar-\(n)") }
+            n += 1
+            try? await Task.sleep(for: .seconds(5))
+        }
+        print("terminó en", Int(Date().timeIntervalSince(inicio)), Programas.app.fallas[.docling] ?? "sin fallas", Instalador.app.peso(.docling))
+        await foto("instalado")
+        guard Externo.docling.esDeLaApp else { return }
+        let antes = Date()
+        await correr()
+        print("convirtió en", Int(Date().timeIntervalSince(antes)))
+        await foto("convertido")
+    }
+
     func desinstalar() async {
         await clic(650, 409)
         await foto("ajustes-pregunta")
         await clic(650, 409)
-        try? await Task.sleep(for: .milliseconds(800))
+        let inicio = Date()
+        while Externo.docling.esDeLaApp || FileManager.default.fileExists(atPath: URL.applicationSupportDirectory.appendingPathComponent("Entrehojas/programas/docling").path) { try? await Task.sleep(for: .milliseconds(200)) }
+        print("se quitó en", Date().timeIntervalSince(inicio))
         await foto("ajustes-quitado")
     }
 

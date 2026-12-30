@@ -5,11 +5,13 @@ public enum Censurar {
     /// Las zonas donde aparece un texto, por página. Sirve para censurar todas sus apariciones.
     public static func buscar(_ texto: String, en doc: PDFDocument) -> [Int: [CGRect]] {
         var r: [Int: [CGRect]] = [:]
+        let ubicador = Ubicador(doc.documentURL)
         let buscado = texto.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !buscado.isEmpty else { return r }
         for s in doc.findString(buscado, withOptions: [.caseInsensitive, .diacriticInsensitive]) {
-            for linea in s.selectionsByLine() {
-                for p in linea.pages { r[doc.index(for: p), default: []].append(linea.bounds(for: p)) }
+            for p in s.pages {
+                let i = doc.index(for: p)
+                r[i, default: []] += ubicador.zonas(s, p, i)
             }
         }
         return r

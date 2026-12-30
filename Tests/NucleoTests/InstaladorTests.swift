@@ -47,6 +47,21 @@ import Testing
         #expect(p.terminationReason == .uncaughtSignal && !fm.fileExists(atPath: i.carpeta(.ghostscript).path) && fm.fileExists(atPath: vecino.path))
         // Quitar algo que no está no es un error.
         try i.quitar(.ghostscript)
+
+        // Si se interrumpe a la mitad, lo que quedó no pasa por instalado y se borra al volver a abrir la app.
+        try await i.instalar(.ghostscript, try receta(u)) { _ in }
+        try fm.setAttributes([.immutable: true], ofItemAtPath: gs.path)
+        #expect(throws: ErrorPDF.self) { try i.quitar(.ghostscript) }
+        #expect(!i.esta(.ghostscript) && fm.fileExists(atPath: gs.path))
+        try fm.setAttributes([.immutable: false], ofItemAtPath: gs.path)
+        i.limpiar()
+        #expect(!fm.fileExists(atPath: i.carpeta(.ghostscript).path))
+        // Tampoco sirve una carpeta con la marca y sin el programa.
+        try await i.instalar(.ghostscript, try receta(u)) { _ in }
+        try fm.removeItem(at: gs)
+        #expect(!i.esta(.ghostscript))
+        i.limpiar()
+        #expect(!fm.fileExists(atPath: i.carpeta(.ghostscript).path))
     }
 
     @Test func instalacionesQueFallan() async throws {

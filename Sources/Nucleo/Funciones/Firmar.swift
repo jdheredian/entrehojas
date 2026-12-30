@@ -45,11 +45,7 @@ public enum Firmar {
             guard !yaFirmado else {
                 throw ErrorPDF("Este PDF ya tiene una firma digital y agregarle un trazo la dañaría. Fírmalo con tu certificado, que se agrega sin tocar la anterior.")
             }
-            let p = doc.paginas()[pagina]
-            try doc.superponer(en: [p]) { ctx, _, _ in
-                let r = zona.applying(doc.deVistaAPagina(p).inverted())
-                try dibujar(rubrica, en: r, ctx)
-            }
+            try trazar(doc, pagina, zona, rubrica)
             try Archivos.guardar(doc.escribir(), en: salida)
             return Resultado(archivos: [salida])
         }
@@ -59,6 +55,20 @@ public enum Firmar {
         guard PDFDocument(data: firmado) != nil else { throw ErrorPDF("La firma no quedó bien, así que no se guardó nada.") }
         try Archivos.guardar(firmado, en: salida)
         return Resultado(archivos: [salida], avisos: [tr("Firmado con el certificado de \(certificado.titular). Si el PDF se cambia después, la firma deja de ser válida.")])
+    }
+
+    /// El PDF con el trazo puesto, sin guardarlo ni usar el certificado. Sirve para ver cómo queda.
+    public static func muestra(_ url: URL, pagina: Int, zona: CGRect, _ rubrica: Rubrica) throws -> Data {
+        let doc = try Archivos.abrirEstructura(url)
+        try trazar(doc, pagina, zona, rubrica)
+        return doc.escribir()
+    }
+
+    private static func trazar(_ doc: DocPDF, _ pagina: Int, _ zona: CGRect, _ rubrica: Rubrica) throws {
+        let p = doc.paginas()[pagina]
+        try doc.superponer(en: [p]) { ctx, _, _ in
+            try dibujar(rubrica, en: zona.applying(doc.deVistaAPagina(p).inverted()), ctx)
+        }
     }
 
     private static func dibujar(_ rubrica: Rubrica, en r: CGRect, _ ctx: CGContext) throws {

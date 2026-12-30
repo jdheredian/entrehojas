@@ -189,6 +189,18 @@ public enum Resumir {
 
     private static let servidor = URL(string: "http://127.0.0.1:11434")!
 
+    /// Con la sesión común, macOS guardaba en la caché de la app una copia de lo que se le manda a Ollama y de lo que responde.
+    private static let sesion = URLSession(configuration: .ephemeral)
+
+    /// Borra las copias que dejaron las versiones hasta la 0.1.4, porque tienen el texto de los documentos.
+    public static func borrarCopias(en caches: URL = .cachesDirectory) {
+        for app in ["com.jdheredian.entrehojas", "com.jdheredian.app-pdf"] {
+            for n in ["Cache.db", "Cache.db-shm", "Cache.db-wal", "fsCachedData"] {
+                try? FileManager.default.removeItem(at: caches.appendingPathComponent(app).appendingPathComponent(n))
+            }
+        }
+    }
+
     /// El modelo que se ofrece a quien no tiene ninguno.
     public static let modeloSugerido = (nombre: "qwen2.5:7b", bytes: Int64(4_700_000_000))
 
@@ -201,7 +213,7 @@ public enum Resumir {
         r.httpBody = try JSONEncoder().encode(["model": modeloSugerido.nombre])
         avisar(.init(paso: .bajandoModelo, total: modeloSugerido.bytes))
         var partes: [String: Int64] = [:], ultimo = Date.distantPast, bien = false
-        for try await s in try await URLSession.shared.bytes(for: r).0.lines {
+        for try await s in try await sesion.bytes(for: r).0.lines {
             guard let l = try? JSONDecoder().decode(Linea.self, from: Data(s.utf8)) else { continue }
             if let e = l.error { throw ErrorPDF("Ollama no pudo bajar el modelo. \(e)") }
             if l.status == "success" { bien = true }
@@ -220,7 +232,7 @@ public enum Resumir {
         struct Lista: Decodable { struct M: Decodable { let name: String }; let models: [M] }
         var pedido = URLRequest(url: servidor.appendingPathComponent("api/tags"))
         pedido.timeoutInterval = 2
-        guard let (d, _) = try? await URLSession.shared.data(for: pedido), let l = try? JSONDecoder().decode(Lista.self, from: d) else { return nil }
+        guard let (d, _) = try? await sesion.data(for: pedido), let l = try? JSONDecoder().decode(Lista.self, from: d) else { return nil }
         // Los modelos ":cloud" de Ollama corren en sus servidores, así que no se usan. Los de "embed" no escriben.
         return l.models.map(\.name).filter { !$0.contains("cloud") && !$0.contains("embed") }
     }
@@ -253,7 +265,7 @@ public enum Resumir {
         r.httpMethod = "POST"
         r.timeoutInterval = 600
         r.httpBody = try JSONEncoder().encode(Pedido(model: ollama, system: p.sistema, prompt: todo))
-        return try JSONDecoder().decode(Respuesta.self, from: try await URLSession.shared.data(for: r).0).response
+        return try JSONDecoder().decode(Respuesta.self, from: try await sesion.data(for: r).0).response
     }
 
     static func partes(_ s: String, de largo: Int) -> [String] {

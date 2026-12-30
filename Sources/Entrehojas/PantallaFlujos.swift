@@ -9,46 +9,67 @@ struct PantallaFlujos: View {
     @State private var porBorrar = false
 
     var body: some View {
-        @Bindable var modelo = modelo
         let i = modelo.flujos.firstIndex { $0.id == elegido }
         VStack(spacing: 0) {
-            HStack(alignment: .top, spacing: 24) {
-                VStack(alignment: .leading, spacing: 16) {
-                    Encabezado(titulo: tr("Flujos de trabajo"), texto: tr("Hace varios pasos seguidos con un solo clic. Por ejemplo, unir, numerar y comprimir."))
-                    ListaArchivos(ordenable: true)
-                }
-                ScrollView {
+            if modelo.utiles.isEmpty {
+                HStack(alignment: .top, spacing: 24) {
                     VStack(alignment: .leading, spacing: 16) {
-                        HStack {
-                            Picker("Flujo", selection: $elegido) {
-                                if modelo.flujos.isEmpty { Text("Sin flujos").tag(UUID?.none) }
-                                ForEach(modelo.flujos) { Text($0.nombre).tag(Optional($0.id)) }
-                            }
-                            .labelsHidden()
-                            Button("Nuevo") {
-                                let f = Flujograma(nombre: tr("Flujo \(modelo.flujos.count + 1)"), pasos: [])
-                                modelo.flujos.append(f)
-                                elegido = f.id
-                            }
-                            .buttonStyle(BotonSimple())
-                        }
-                        if let aviso = modelo.avisoFlujos { Text(aviso).foregroundStyle(Estilo.error) }
-                        if let i { editor($modelo.flujos[i]) } else { Text("Crea un flujo con Nuevo y agrégale los pasos.").foregroundStyle(Estilo.suave) }
+                        encabezado
+                        ListaArchivos(ordenable: true)
                     }
-                    .padding(.vertical, 2)
+                    pasos(i).frame(width: 330)
                 }
-                .frame(width: 330)
-                .scrollBounceBehavior(.basedOnSize)
+                .padding(24)
+            } else {
+                ConVistaPrevia(pedido: pedido(i)) {
+                    encabezado.fixedSize(horizontal: false, vertical: true)
+                    ListaArchivos(ordenable: true).frame(height: 190)
+                    pasos(i)
+                }
             }
-            .padding(24)
             BarraAccion(verbo: tr("Correr flujo"), activo: i != nil && !modelo.flujos[i!].pasos.isEmpty && !modelo.utiles.isEmpty) {
                 guard let i else { return }
                 let (f, u, k, d) = (modelo.flujos[i], modelo.utiles, clave, modelo.destino)
+                for p in f.pasos { if let e = Programas.app.falta(p.funcion) { return modelo.trabajo.terminar(.falta(p.funcion, e)) } }
                 modelo.trabajo.correr { try await Ejecutor.correr(f, u, clave: k, en: d, $0) }
             }
         }
         .onAppear { if elegido == nil { elegido = modelo.flujos.first?.id } }
         .onChange(of: elegido) { porBorrar = false }
+    }
+
+    private var encabezado: some View { Encabezado(titulo: tr("Flujos de trabajo"), texto: tr("Hace varios pasos seguidos con un solo clic. Por ejemplo, unir, numerar y comprimir.")) }
+
+    private func pedido(_ i: Int?) -> Muestra.Pedido {
+        let f = i.map { modelo.flujos[$0] }, juntos = f?.pasos.contains { $0.funcion.junta } ?? false
+        var p = Muestra.Pedido(flujo: f, urls: juntos ? modelo.utiles : [modelo.alaVista].compactMap { $0 })
+        p.opciones.clave = clave
+        return p
+    }
+
+    private func pasos(_ i: Int?) -> some View {
+        @Bindable var modelo = modelo
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    Picker("Flujo", selection: $elegido) {
+                        if modelo.flujos.isEmpty { Text("Sin flujos").tag(UUID?.none) }
+                        ForEach(modelo.flujos) { Text($0.nombre).tag(Optional($0.id)) }
+                    }
+                    .labelsHidden()
+                    Button("Nuevo") {
+                        let f = Flujograma(nombre: tr("Flujo \(modelo.flujos.count + 1)"), pasos: [])
+                        modelo.flujos.append(f)
+                        elegido = f.id
+                    }
+                    .buttonStyle(BotonSimple())
+                }
+                if let aviso = modelo.avisoFlujos { Text(aviso).foregroundStyle(Estilo.error) }
+                if let i { editor($modelo.flujos[i]) } else { Text("Crea un flujo con Nuevo y agrégale los pasos.").foregroundStyle(Estilo.suave) }
+            }
+            .padding(.vertical, 2)
+        }
+        .scrollBounceBehavior(.basedOnSize)
     }
 
     @ViewBuilder private func editor(_ f: Binding<Flujograma>) -> some View {
@@ -63,6 +84,7 @@ struct PantallaFlujos: View {
                     Button("Quitar") { f.wrappedValue.pasos.remove(at: n) }
                 }
                 .buttonStyle(BotonSimple())
+                if let e = Programas.app.falta(p.wrappedValue.funcion) { InstalarPrograma(e: e) }
                 if FormularioOpciones.tiene(p.wrappedValue.funcion, enFlujo: true) { FormularioOpciones(funcion: p.wrappedValue.funcion, o: p.opciones, enFlujo: true) }
             }
             .padding(12)

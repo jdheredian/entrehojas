@@ -17,39 +17,56 @@ final class Trabajo {
     enum Fin {
         case bien(Resultado)
         case mal(String)
+        case cancelado
+        /// No empezó, porque a esa función le falta un programa o un modelo.
+        case falta(Funcion, Externo)
+        case faltaModelo
     }
 
     private(set) var corriendo = false
     private(set) var inicio = Date()
     private(set) var hecho = 0
     private(set) var total = 0
-    var fin: Fin?
+    private(set) var fin: Fin?
+    /// La ventana con el resultado o con lo que falló.
+    var mostrando = false
     private var tarea: Task<Void, Never>?
+
+    /// Guarda cómo terminó y abre la ventana. Si la persona canceló, basta con decirlo abajo.
+    func terminar(_ f: Fin) {
+        fin = f
+        if case .cancelado = f { mostrando = false } else { mostrando = true }
+    }
+
+    func olvidar() { (fin, mostrando) = (nil, false) }
 
     func correr(_ accion: @escaping @Sendable (Progreso) async throws -> Resultado) {
         guard !corriendo else { return }
         corriendo = true
         inicio = Date()
-        (hecho, total, fin) = (0, 0, nil)
+        (hecho, total) = (0, 0)
+        olvidar()
+        Programas.app.ocupado = true
         let progreso = Progreso { h, t in Task { @MainActor in (self.hecho, self.total) = (h, t) } }
         tarea = Task {
             let r: Fin
             do {
                 r = .bien(try await Task.detached { try await accion(progreso) }.valorCancelable())
             } catch is CancellationError {
-                r = .mal(tr("Se canceló. No se guardó ningún archivo más."))
+                r = .cancelado
             } catch {
                 r = .mal(error.localizedDescription)
             }
-            fin = r
             corriendo = false
+            Programas.app.ocupado = false
+            terminar(r)
         }
     }
 
     /// Para lo que tiene que hacerse sobre el documento que está en pantalla.
     func correrAqui(_ accion: () throws -> Resultado) {
         guard !corriendo else { return }
-        do { fin = .bien(try accion()) } catch { fin = .mal(error.localizedDescription) }
+        do { terminar(.bien(try accion())) } catch { terminar(.mal(error.localizedDescription)) }
     }
 
     func cancelar() { tarea?.cancel() }
@@ -65,9 +82,13 @@ extension Task where Failure == Error {
 @MainActor @Observable
 final class Modelo {
     var seccion: Seccion? = .funcion(.unir) {
-        didSet { if seccion != oldValue { trabajo.fin = nil } }
+        didSet { if seccion != oldValue { trabajo.olvidar() } }
     }
-    var archivos: [URL] = []
+    var archivos: [URL] = [] {
+        didSet { elegidos.formIntersection(archivos) }
+    }
+    /// Los que están escogidos en la lista. El primero es el que se ve en la página.
+    var elegidos: Set<URL> = []
     /// Mientras se buscan los archivos de una carpeta, que puede tener muchos.
     private(set) var leyendo = false
     var opciones = Opciones()
@@ -106,8 +127,11 @@ final class Modelo {
     /// Los archivos que le sirven a la función abierta.
     var utiles: [URL] { archivos.filter { entradas.contains($0.pathExtension.lowercased()) } }
 
+    /// El archivo que se ve en la página.
+    var alaVista: URL? { utiles.first(where: elegidos.contains) ?? utiles.first }
+
     func agregar(_ urls: [URL]) {
-        trabajo.fin = nil
+        trabajo.olvidar()
         let carpetas = urls.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true }
         sumar(urls.filter { !carpetas.contains($0) })
         guard !carpetas.isEmpty else { return }
@@ -143,7 +167,7 @@ final class Modelo {
             }
             switch r {
             case .success(let u): nuevos.append(u)
-            case .failure(let e): return trabajo.fin = .mal(tr("No se pudo recibir lo escaneado. \(e.localizedDescription)"))
+            case .failure(let e): return trabajo.terminar(.mal(tr("No se pudo recibir lo escaneado. \(e.localizedDescription)")))
             }
         }
         guard !nuevos.isEmpty else { return }
@@ -151,7 +175,7 @@ final class Modelo {
             seccion = .funcion(nuevos.allSatisfy { $0.pathExtension == "pdf" } ? .ocr : .imagenesAPdf)
         }
         archivos += nuevos
-        trabajo.fin = .bien(Resultado(archivos: nuevos))
+        trabajo.terminar(.bien(Resultado(archivos: nuevos)))
     }
 
     func escogerArchivos(varios: Bool = true) {
@@ -164,7 +188,13 @@ final class Modelo {
     }
 
     func correr(_ f: Funcion) {
+        if let e = Programas.app.falta(f) { return trabajo.terminar(.falta(f, e)) }
         let (urls, o, d) = (utiles, opciones, destino)
-        trabajo.correr { try await Ejecutor.correr(f, urls, o, en: d, $0) }
+        guard f == .resumir else { return trabajo.correr { try await Ejecutor.correr(f, urls, o, en: d, $0) } }
+        Task {
+            let m = if let m = o.modelo { m } else { await Resumir.sugerido() }
+            guard await Resumir.estado(m).listo else { return trabajo.terminar(.faltaModelo) }
+            trabajo.correr { try await Ejecutor.correr(f, urls, o, en: d, $0) }
+        }
     }
 }

@@ -5,7 +5,7 @@ import SwiftUI
 
 /// Una zona marcada sobre una página, en sus coordenadas internas.
 struct Marca: Equatable {
-    enum Clase { case censura, censuraDeTexto, zona, renglon, quitado, agregado }
+    enum Clase { case censura, censuraDeTexto, zona, fuera, renglon, quitado, agregado }
     var pagina: Int
     var rect: CGRect
     var clase: Clase
@@ -20,6 +20,8 @@ struct LienzoPDF: NSViewRepresentable {
     var marcas: [Marca] = []
     var modo = Modo.leer
     var irA: Int?
+    /// Muestra la página completa en vez de usar todo el ancho.
+    var paginaEntera = false
     var alMarcar: (Int, CGRect) -> Void = { _, _ in }
     var alTocar: (Int, CGPoint) -> Void = { _, _ in }
     /// Los dos extremos de una línea o todos los puntos de un trazo a mano.
@@ -44,14 +46,15 @@ struct LienzoPDF: NSViewRepresentable {
 
     func updateNSView(_ v: VistaPDF, context: Context) {
         let m = context.coordinator
-        (v.modo, v.alMarcar, v.alTocar, v.alTrazar) = (modo, alMarcar, alTocar, alTrazar)
+        (v.modo, v.alMarcar, v.alTocar, v.alTrazar, v.paginaEntera) = (modo, alMarcar, alTocar, alTrazar, paginaEntera)
         if v.document !== documento {
             // Al cambiar una versión por otra del mismo documento, se queda en el mismo punto de la página.
             let lugar = v.currentDestination, i = lugar?.page.flatMap { v.document?.index(for: $0) }, escala = v.scaleFactor, propia = !v.autoScales
             m.puestas = []
             m.marcas = []
             v.document = documento
-            if propia { v.scaleFactor = escala }
+            if propia, !paginaEntera { v.scaleFactor = escala }
+            v.encajar()
             if let i, let lugar, let p = documento.page(at: i) { v.go(to: PDFDestination(page: p, at: lugar.point)) }
         }
         if m.marcas != marcas {
@@ -66,6 +69,7 @@ struct LienzoPDF: NSViewRepresentable {
                 switch x.clase {
                 case .censura, .censuraDeTexto: (a.color, a.interiorColor) = (.black, .black)
                 case .zona, .renglon: (a.color, a.interiorColor) = (acento, acento.withAlphaComponent(0.1))
+                case .fuera: (a.color, a.interiorColor) = (.clear, NSColor(white: 0.35, alpha: 0.5))
                 case .quitado: (a.color, a.interiorColor) = (.clear, NSColor(srgbRed: 0.85, green: 0.2, blue: 0.15, alpha: 0.25))
                 case .agregado: (a.color, a.interiorColor) = (.clear, NSColor(srgbRed: 0.05, green: 0.6, blue: 0.35, alpha: 0.25))
                 }
@@ -84,9 +88,26 @@ final class VistaPDF: PDFView {
     var alMarcar: (Int, CGRect) -> Void = { _, _ in }
     var alTocar: (Int, CGPoint) -> Void = { _, _ in }
     var alTrazar: (Int, [CGPoint]) -> Void = { _, _ in }
+    var paginaEntera = false
+    private var alto = 0.0
     private var inicio: NSPoint?
     private var recorrido: [NSPoint] = []
     private let guia = CAShapeLayer()
+
+    override func layout() {
+        super.layout()
+        if bounds.height != alto { encajar() }
+    }
+
+    /// Escoge la escala con la que cabe entera la primera página. Después la persona puede acercarse.
+    func encajar() {
+        alto = bounds.height
+        guard paginaEntera, alto > 0, let p = document?.page(at: 0) else { return }
+        let r = rowSize(for: p)
+        guard r.width > 0, r.height > 0 else { return }
+        autoScales = false
+        scaleFactor = min((alto - 8) / r.height, bounds.width / r.width) * scaleFactor
+    }
 
     override func hitTest(_ p: NSPoint) -> NSView? {
         guard modo != .leer, let v = super.hitTest(p) else { return super.hitTest(p) }

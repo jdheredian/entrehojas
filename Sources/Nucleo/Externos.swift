@@ -216,11 +216,14 @@ enum ConExternos {
             var texto = try String(contentsOf: md, encoding: .utf8)
             let salida = Archivos.salida(para: url, sufijo: "", extension: "md", en: carpeta)
             let imagenes = md.deletingPathExtension().lastPathComponent + "_artifacts"
-            if FileManager.default.fileExists(atPath: c.appendingPathComponent(imagenes).path) {
+            // Docling crea la carpeta aunque el PDF no tenga imágenes.
+            if (try? FileManager.default.contentsOfDirectory(atPath: c.appendingPathComponent(imagenes).path))?.isEmpty == false {
                 let destino = Archivos.libre(salida.deletingLastPathComponent(), tr("\(salida.deletingPathExtension().lastPathComponent) (imágenes)"), "")
                 try FileManager.default.moveItem(at: c.appendingPathComponent(imagenes), to: destino)
                 // Un paréntesis sin codificar corta el enlace de Markdown.
-                let enlace = destino.lastPathComponent.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(.init(charactersIn: "()"))) ?? destino.lastPathComponent
+                // La tilde va en un solo signo, porque macOS la separa de la letra y otros sistemas no encuentran la carpeta.
+                let nombre = destino.lastPathComponent.precomposedStringWithCanonicalMapping
+                let enlace = nombre.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(.init(charactersIn: "()"))) ?? nombre
                 for forma in [c.appendingPathComponent(imagenes).path, imagenes] { texto = texto.replacingOccurrences(of: "](\(forma)", with: "](\(enlace)") }
             }
             try Archivos.guardar(Data(texto.utf8), en: salida)

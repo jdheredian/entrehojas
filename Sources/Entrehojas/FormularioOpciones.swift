@@ -430,6 +430,7 @@ struct ModeloResumen: View {
     private var elegido: Resumir.Modelo { o.modelo ?? sugerido }
 
     var body: some View {
+        if let estado, !estado.listo { Text("Esta función todavía no sirve en este Mac").font(.letra(13, .semibold)) }
         // Si falta instalarlo, eso ya lo dice el botón.
         Campo(nombre: tr("Modelo"), ayuda: falla ?? ([.ollamaSinInstalar, .ollamaSinModelos].contains(estado) ? nil : estado?.texto)) {
             Picker("", selection: Binding { elegido } set: { o.modelo = $0 }) {

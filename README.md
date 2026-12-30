@@ -20,6 +20,8 @@ App de Mac para trabajar con archivos PDF sin subirlos a internet. Hace en el eq
 | Seguridad | Firmar con un trazo o con un certificado, censurar y poner, cambiar o quitar la contraseña |
 | Varios pasos | Flujos de trabajo que hacen varias funciones seguidas |
 
+Antes de guardar, la app muestra la página como va a quedar, por ejemplo con la marca de agua o la firma puestas. Al terminar abre una ventana con el resultado y dice dónde lo guardó. Cuando a una función le falta un programa, la app dice cuál es, cuánto pesa y lo instala con un botón.
+
 La mayoría de las funciones hacen el mismo cambio en muchos archivos a la vez, por ejemplo quitarles la contraseña a todos los PDF de una carpeta. Si uno falla, la app sigue con los demás y dice cuáles faltaron. Al recortar se marca una página y el mismo recorte se puede hacer en todos los PDF de la lista. Si unos archivos tienen una contraseña y otros tienen otra, se escriben todas y la app prueba cuál abre cada uno. Organizar y editar se hacen de a un documento, porque lo que se marca cambia de un archivo a otro.
 
 Con varios archivos también se puede hacer esto.
@@ -50,7 +52,7 @@ La app funciona sin instalar nada más. Estas funciones usan un programa que no 
 |---|---|---|
 | Word, Excel y PowerPoint a PDF | LibreOffice | 302 MB |
 | PDF a PDF/A | Ghostscript | 76 MB |
-| PDF a Markdown | Docling | Unos 865 MB, con sus modelos |
+| PDF a Markdown | Docling | Cerca de 1 GB, con sus modelos |
 | Resumir, si no se usa Apple Intelligence | Ollama | 4,9 GB, con su modelo |
 
 Cada programa queda en su propia carpeta dentro de `~/Library/Application Support/Entrehojas/programas`, y desinstalarlo es borrar esa carpeta. La app comprueba que cada archivo llegue igual a como lo publicaron. Si el programa ya está en el Mac, la app usa ese y nunca lo quita.
@@ -68,7 +70,7 @@ pip install docling ocrmac && docling-tools models download
 
 La app no envía ningún archivo. Solo se conecta a internet para bajar un programa opcional o su modelo, cuando se pide con el botón de instalar. Esos programas también trabajan en el equipo. Traducir y resumir con Apple Intelligence usan modelos que macOS baja de Apple una vez.
 
-La app nunca escribe sobre el archivo original. Cada resultado es un archivo nuevo.
+La app nunca escribe sobre el archivo original. Cada resultado es un archivo nuevo. Lo que muestra antes de guardar está en una carpeta temporal del Mac, que la app borra sola.
 
 ## Límites conocidos
 
@@ -143,6 +145,8 @@ It does on your Mac what sites like iLovePDF do, with no account and no file lim
 
 It merges, splits, organizes, rotates, removes, crops, numbers and watermarks pages. It edits text, adds images and shapes, highlights, fills and creates forms, recognizes scanned text, compares two versions, translates and summarizes. It converts to and from Word, Excel, PowerPoint and images. It also compresses, repairs, signs, redacts and protects files.
 
+Before saving, the app shows how the page will look, for example with the watermark or the signature in place. When it finishes, a window shows the result and says where it was saved.
+
 Most tools make the same change to many files at once, such as removing the password from every PDF in a folder. If one fails, the app finishes the others and tells you which ones are left. To crop, you mark one page and can apply the same crop to every PDF in the list. If some files have one password and others have a different one, you enter them all and the app finds which one opens each file.
 
 With several files you can also merge each folder into its own PDF, give each file its own password from an Excel or CSV list, fill a form once per row of a list, sign every PDF in the same place, and search all of them for personal data to redact. The app only redacts the ones you have reviewed.
@@ -155,7 +159,7 @@ You need a Mac with an M1 chip or later and macOS 26.
 2. Move Entrehojas to Applications and open it. macOS blocks it the first time, because the app does not have Apple's paid signature.
 3. Open System Settings, go to Privacy & Security, scroll down to the notice about Entrehojas and choose Open Anyway.
 
-Some tools need a program that is not included. Office to PDF uses LibreOffice, PDF/A uses Ghostscript, PDF to Markdown uses Docling, and summaries can use Ollama instead of Apple Intelligence. The app installs and uninstalls each one with a button, and that is the only time it connects to the internet. If you already have the program, the app uses yours and never removes it.
+Some tools need a program that is not included. Office to PDF uses LibreOffice, PDF/A uses Ghostscript, PDF to Markdown uses Docling, and summaries can use Ollama instead of Apple Intelligence. When a tool needs one, the app tells you which one and how big the download is, from 76 MB for Ghostscript to 4.9 GB for Ollama with its model. The app installs and uninstalls each one with a button, and that is the only time it connects to the internet. If you already have the program, the app uses yours and never removes it.
 
 ### Build
 

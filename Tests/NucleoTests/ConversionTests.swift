@@ -129,6 +129,11 @@ import Testing
         #expect(s.contains("Este renglón se queda"), "\(s)")
         let enlace = try #require(s.firstMatch(of: #/\]\(([^)]+)\)/#)).1.removingPercentEncoding!
         #expect(FileManager.default.fileExists(atPath: t.carpeta.appendingPathComponent(enlace).path), "\(enlace)")
+        #expect(enlace.unicodeScalars.count == enlace.precomposedStringWithCanonicalMapping.unicodeScalars.count, "\(enlace)")
+        // Un PDF sin imágenes no deja una carpeta vacía al lado.
+        let solo = try Taller("soloTexto"), b = try solo.numerado("nota", 1)
+        _ = try await Ejecutor.correr(.pdfAMarkdown, [b], Opciones(), en: nil)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: solo.carpeta.path).sorted() == ["nota.md", "nota.pdf"])
     }
 
     /// Necesita un modelo abierto en el equipo: RESUMIR=1 scripts/probar.sh --filter resumir
@@ -144,6 +149,14 @@ import Testing
             #expect(r.texto?.localizedCaseInsensitiveContains(palabra) == true)
             #expect(r.texto?.replacingOccurrences(of: ",", with: ".").contains("1.850.000") == true)
         }
+    }
+
+    @Test func lasCopiasDeLosResumenesSeBorran() throws {
+        let t = try Taller(), fm = FileManager.default, app = t.carpeta.appendingPathComponent("com.jdheredian.entrehojas")
+        try fm.createDirectory(at: app.appendingPathComponent("fsCachedData"), withIntermediateDirectories: true)
+        for n in ["Cache.db", "Cache.db-wal", "fsCachedData/uno", "otra.txt"] { try Data("texto".utf8).write(to: app.appendingPathComponent(n)) }
+        Resumir.borrarCopias(en: t.carpeta)
+        #expect(try fm.contentsOfDirectory(atPath: app.path) == ["otra.txt"])
     }
 
     @Test func partirTextoNoPierdeNada() {

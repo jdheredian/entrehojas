@@ -90,40 +90,49 @@ struct PantallaArchivos: View {
         return nil
     }
 
-    /// El programa que le falta a esta función.
-    private var falta: Externo? {
-        let e: Externo? = switch funcion {
-        case .officeAPdf: .libreOffice
-        case .pdfAMarkdown: .docling
-        case .pdfAPdfA: .ghostscript
-        default: nil
-        }
-        return e.flatMap { Programas.app.ruta($0) == nil ? $0 : nil }
-    }
-
     /// Al unir por carpetas basta con un archivo, porque cada carpeta da un PDF.
     private var minimo: Int { funcion == .unir && !modelo.opciones.unirPorCarpeta ? 2 : 1 }
 
+    private var pedido: Muestra.Pedido {
+        .init(funcion: funcion, urls: funcion.junta ? modelo.utiles : [modelo.alaVista].compactMap { $0 }, opciones: modelo.opciones)
+    }
+
+    private var lista: ListaArchivos {
+        ListaArchivos(ordenable: funcion.junta, enTodos: !funcion.junta, porCarpeta: funcion == .unir && modelo.opciones.unirPorCarpeta)
+    }
+
     var body: some View {
+        let falta = Programas.app.falta(funcion)
         VStack(spacing: 0) {
-            HStack(alignment: .top, spacing: 24) {
-                VStack(alignment: .leading, spacing: 16) {
-                    Encabezado(titulo: funcion.nombre, texto: funcion.explicacion)
-                    if let motivo {
-                        Text(motivo).foregroundStyle(Estilo.error).textSelection(.enabled).layoutPriority(1)
+            if modelo.utiles.isEmpty {
+                HStack(alignment: .top, spacing: 24) {
+                    VStack(alignment: .leading, spacing: 16) {
+                        Encabezado(titulo: funcion.nombre, texto: funcion.explicacion)
+                        if let motivo { aviso(motivo) }
+                        if let falta { AvisoFalta(e: falta, forma: .fila).layoutPriority(1) }
+                        lista
                     }
-                    if let falta { InstalarPrograma(e: falta, forma: .fila).layoutPriority(1) }
-                    ListaArchivos(ordenable: funcion.junta, enTodos: !funcion.junta, porCarpeta: funcion == .unir && modelo.opciones.unirPorCarpeta)
+                    if FormularioOpciones.tiene(funcion) { opciones.frame(width: 270) }
                 }
-                if FormularioOpciones.tiene(funcion) {
-                    ScrollView { FormularioOpciones(funcion: funcion, o: Bindable(modelo).opciones).padding(.vertical, 2) }
-                        .frame(width: 270)
-                        .scrollBounceBehavior(.basedOnSize)
+                .padding(24)
+            } else {
+                ConVistaPrevia(pedido: pedido) {
+                    Encabezado(titulo: funcion.nombre, texto: funcion.explicacion).fixedSize(horizontal: false, vertical: true)
+                    if let motivo { aviso(motivo) }
+                    if let falta { AvisoFalta(e: falta).layoutPriority(1) }
+                    // Si el orden importa o no hay nada más que escoger, la lista usa todo el espacio que queda.
+                    lista.frame(height: funcion.junta || !FormularioOpciones.tiene(funcion) ? nil : 218)
+                    if FormularioOpciones.tiene(funcion) { opciones.frame(maxHeight: funcion.junta ? 190 : .infinity) }
                 }
             }
-            .padding(24)
-            BarraAccion(verbo: funcion.verbo, activo: motivo == nil && falta == nil && modelo.utiles.count >= minimo) { modelo.correr(funcion) }
+            BarraAccion(verbo: funcion.verbo, activo: motivo == nil && modelo.utiles.count >= minimo) { modelo.correr(funcion) }
         }
+    }
+
+    private func aviso(_ s: String) -> some View { Text(s).foregroundStyle(Estilo.error).textSelection(.enabled).fixedSize(horizontal: false, vertical: true).layoutPriority(1) }
+
+    private var opciones: some View {
+        ScrollView { FormularioOpciones(funcion: funcion, o: Bindable(modelo).opciones).padding(.vertical, 2) }.scrollBounceBehavior(.basedOnSize)
     }
 }
 
@@ -134,7 +143,6 @@ struct ListaArchivos: View {
     /// Los archivos de cada carpeta se numeran aparte.
     var porCarpeta = false
     @Environment(Modelo.self) private var modelo
-    @State private var elegidos: Set<URL> = []
     @State private var encima = false
 
     var body: some View {
@@ -152,7 +160,7 @@ struct ListaArchivos: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    List(selection: $elegidos) {
+                    List(selection: $modelo.elegidos) {
                         ForEach(utiles, id: \.self) { u in
                             FilaArchivo(url: u, posicion: ordenable ? puestos[u] : nil, carpeta: carpetas[u.deletingLastPathComponent()], falla: fallas.first { $0.archivo == u }?.mensaje)
                         }
@@ -175,16 +183,15 @@ struct ListaArchivos: View {
             } isTargeted: { encima = $0 }
             HStack(spacing: 8) {
                 Button("Agregar…") { modelo.escogerArchivos() }.buttonStyle(BotonSimple())
-                Button("Quitar", action: quitar).buttonStyle(BotonSimple()).disabled(elegidos.isEmpty)
+                Button("Quitar", action: quitar).buttonStyle(BotonSimple()).disabled(modelo.elegidos.isEmpty)
                 Button("Vaciar lista") { modelo.archivos = [] }.buttonStyle(BotonSimple()).disabled(utiles.isEmpty)
-                Spacer()
-                if modelo.leyendo {
-                    Text("Leyendo la carpeta").foregroundStyle(Estilo.suave)
-                } else if sobran > 0 {
-                    Text(sobran == 1 ? "1 archivo no sirve para esta función" : "\(sobran) archivos no sirven para esta función").foregroundStyle(Estilo.suave)
-                }
             }
             .disabled(modelo.trabajo.corriendo)
+            if modelo.leyendo {
+                Text("Leyendo la carpeta").foregroundStyle(Estilo.suave)
+            } else if sobran > 0 {
+                Text(sobran == 1 ? "1 archivo no sirve para esta función" : "\(sobran) archivos no sirven para esta función").foregroundStyle(Estilo.suave)
+            }
         }
     }
 
@@ -207,8 +214,8 @@ struct ListaArchivos: View {
     }
 
     private func quitar() {
-        modelo.archivos.removeAll { elegidos.contains($0) }
-        elegidos = []
+        let quitados = modelo.elegidos
+        modelo.archivos.removeAll(where: quitados.contains)
     }
 }
 
@@ -224,10 +231,15 @@ struct FilaArchivo: View {
     var body: some View {
         HStack(spacing: 10) {
             if let posicion { Text("\(posicion)").monospacedDigit().foregroundStyle(Estilo.suave).frame(width: 22, alignment: .trailing) }
-            Text(url.lastPathComponent).lineLimit(1).truncationMode(.middle).layoutPriority(1)
-            if let carpeta { Text(carpeta).font(.letra(12)).foregroundStyle(Estilo.suave).lineLimit(1).truncationMode(.middle) }
-            Spacer()
-            Text(falla == nil ? detalle : tr("No se procesó")).font(.letra(12)).monospacedDigit().foregroundStyle(falla == nil ? Estilo.suave : Estilo.error).lineLimit(1).fixedSize()
+            VStack(alignment: .leading, spacing: 1) {
+                Text(url.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                HStack(spacing: 6) {
+                    Text(falla == nil ? detalle.isEmpty ? " " : detalle : tr("No se procesó")).monospacedDigit().foregroundStyle(falla == nil ? Estilo.suave : Estilo.error).fixedSize()
+                    if let carpeta { Text("en \(carpeta)").foregroundStyle(Estilo.suave).truncationMode(.middle) }
+                }
+                .font(.letra(11.5)).lineLimit(1)
+            }
+            Spacer(minLength: 0)
         }
         .padding(.vertical, 3)
         .listRowBackground(Color.clear)
@@ -244,7 +256,7 @@ struct FilaArchivo: View {
     }
 }
 
-/// La franja de abajo: dónde se guarda, el botón principal y cómo va o cómo terminó el trabajo.
+/// La franja de abajo: dónde se guarda, el botón principal y cómo va el trabajo. El resultado sale en su propia ventana.
 struct BarraAccion: View {
     let verbo: String
     let activo: Bool
@@ -255,7 +267,7 @@ struct BarraAccion: View {
         let t = modelo.trabajo
         HStack(alignment: .center, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
-                if t.corriendo { EnCurso(trabajo: t) } else { fin(t.fin) }
+                if t.corriendo { EnCurso(trabajo: t) } else if case .cancelado = t.fin { Text("Se canceló. No se guardó ningún archivo más.").foregroundStyle(Estilo.suave) }
             }
             .frame(maxWidth: .infinity, minHeight: 44, maxHeight: 44, alignment: .leading)
             Menu {
@@ -277,41 +289,6 @@ struct BarraAccion: View {
         .overlay(alignment: .top) { Rectangle().fill(Estilo.linea).frame(height: 1) }
     }
 
-    @ViewBuilder private func fin(_ fin: Trabajo.Fin?) -> some View {
-        switch fin {
-        case .bien(let r):
-            HStack(spacing: 8) {
-                Text(donde(r.archivos))
-                    .font(.letra(13, .medium)).lineLimit(1).truncationMode(r.archivos.count == 1 ? .middle : .tail)
-                if r.archivos.count == 1 { Button("Abrir") { NSWorkspace.shared.open(r.archivos[0]) }.buttonStyle(BotonSimple()) }
-                Button("Mostrar en Finder") { NSWorkspace.shared.activateFileViewerSelecting(r.archivos) }.buttonStyle(BotonSimple())
-                if !r.fallas.isEmpty {
-                    Button("Dejar solo los que faltan") {
-                        modelo.archivos = r.fallas.map(\.archivo)
-                        modelo.trabajo.fin = nil
-                    }
-                    .buttonStyle(BotonSimple())
-                    .help("Quita de la lista los que ya se hicieron, por ejemplo para probar otra contraseña en los demás")
-                } else if r.archivos.allSatisfy({ $0.pathExtension == "pdf" }) {
-                    Button("Seguir con el resultado") {
-                        modelo.archivos = r.archivos
-                        modelo.trabajo.fin = nil
-                    }
-                    .buttonStyle(BotonSimple())
-                }
-            }
-            if !r.avisos.isEmpty { Aviso(texto: r.avisos.joined(separator: " "), color: Estilo.suave) }
-        case .mal(let s): Aviso(texto: s, color: Estilo.error)
-        case nil: EmptyView()
-        }
-    }
-
-    private func donde(_ archivos: [URL]) -> String {
-        if archivos.count == 1 { return tr("Quedó en \(archivos[0].lastPathComponent)") }
-        let carpetas = Set(archivos.map { $0.deletingLastPathComponent() })
-        return carpetas.count == 1 ? tr("Quedaron \(archivos.count) archivos en \(carpetas.first!.lastPathComponent)") : tr("Quedaron \(archivos.count) archivos en \(carpetas.count) carpetas")
-    }
-
     private func escogerDestino() {
         let p = NSOpenPanel()
         p.canChooseDirectories = true
@@ -319,24 +296,6 @@ struct BarraAccion: View {
         p.canCreateDirectories = true
         p.prompt = tr("Guardar aquí")
         if p.runModal() == .OK { modelo.destino = p.url }
-    }
-}
-
-/// Un mensaje que no cambia el tamaño de la franja. Si es largo, se lee completo con un clic.
-struct Aviso: View {
-    let texto: String
-    let color: Color
-    @State private var completo = false
-
-    var body: some View {
-        Button { completo = true } label: {
-            Text(texto).font(.letra(12)).foregroundStyle(color).lineLimit(2).multilineTextAlignment(.leading)
-        }
-        .buttonStyle(.plain)
-        .help("Leer completo")
-        .popover(isPresented: $completo) {
-            ScrollView { Text(texto).font(.letra(13)).textSelection(.enabled).padding(16).frame(width: 420, alignment: .leading) }.frame(maxHeight: 300)
-        }
     }
 }
 

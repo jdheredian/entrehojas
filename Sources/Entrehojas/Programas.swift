@@ -20,9 +20,19 @@ final class Programas {
     /// Cambia cada vez que se instala, se quita o se escoge un programa, para volver a buscarlos.
     private var cambios = 0
 
+    /// Mientras hay un trabajo en curso no se desinstala nada, porque puede estar usándolo.
+    var ocupado = false
+
+    /// El programa que le falta a una función en este Mac.
+    func falta(_ f: Funcion) -> Externo? { f.programa.flatMap { ruta($0) == nil ? $0 : nil } }
+
     private init() {
         // Lo que quedó a medias si la app se cerró mientras instalaba.
-        Task.detached { Instalador.app.limpiar() }
+        Task.detached {
+            Instalador.app.limpiar()
+            Muestra.limpiar()
+            Resumir.borrarCopias()
+        }
     }
 
     func ruta(_ e: Externo) -> URL? {
@@ -108,6 +118,8 @@ struct InstalarPrograma: View {
     var forma = Forma.columna
     /// Ollama está instalado y solo le falta el modelo.
     var soloModelo = false
+    /// En la ventana que avisa, instalar es lo principal.
+    var principal = false
 
     var body: some View {
         let p = Programas.app, c = p.enCurso[e]
@@ -128,7 +140,8 @@ struct InstalarPrograma: View {
                 } else if soloModelo {
                     Button("Bajar el modelo") { p.bajarModelo() }
                 } else {
-                    Button(forma == .ajustes ? tr("Instalar") : tr("Instalar \(e.nombre)")) { p.instalar(e) }
+                    let b = Button(forma == .ajustes ? tr("Instalar") : tr("Instalar \(e.nombre)")) { p.instalar(e) }
+                    if principal { b.buttonStyle(BotonPrincipal()) } else { b }
                 }
                 if forma == .ajustes { EscogerPrograma(e: e).disabled(c != nil) }
             }
@@ -140,7 +153,24 @@ struct InstalarPrograma: View {
         let peso = Programas.EnCurso.peso(soloModelo ? Resumir.modeloSugerido.bytes : e.descarga)
         if soloModelo { return tr("Falta un modelo. Se baja \(Resumir.modeloSugerido.nombre), de \(peso), una sola vez.") }
         let baja = e == .ollama ? tr("Se bajan unos \(peso) de \(e.origen), con su modelo.") : tr("Se bajan unos \(peso) de \(e.origen).")
-        return forma == .ajustes ? tr("No está instalado. \(baja)") : tr("\(e.nombre) no está instalado. \(baja) No se envía ningún archivo.")
+        return forma == .ajustes ? tr("No está instalado. \(baja)") : tr("Falta instalar \(e.nombre), que es gratis. \(baja) No se envía ningún archivo. También se instala en Ajustes.")
+    }
+}
+
+/// Le dice a quien no tiene el programa que la función todavía no le sirve, y le deja instalarlo ahí mismo.
+struct AvisoFalta: View {
+    let e: Externo
+    var forma = InstalarPrograma.Forma.columna
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Esta función todavía no sirve en este Mac").font(.letra(13, .semibold))
+            InstalarPrograma(e: e, forma: forma)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Estilo.superficie, in: RoundedRectangle(cornerRadius: Estilo.radio))
+        .overlay(RoundedRectangle(cornerRadius: Estilo.radio).stroke(Estilo.error))
     }
 }
 
@@ -185,7 +215,8 @@ struct FilaPrograma: View {
                         Button("Cancelar") { preguntando = false }.keyboardShortcut(.cancelAction).focused($enCancelar)
                         Button("Desinstalar", action: quitar)
                     } else {
-                        Button(quitando ? "Desinstalando" : "Desinstalar") { (preguntando, enCancelar) = (true, true) }.disabled(quitando)
+                        Button(quitando ? "Desinstalando" : "Desinstalar") { (preguntando, enCancelar) = (true, true) }.disabled(quitando || Programas.app.ocupado)
+                            .help(Programas.app.ocupado ? tr("Espera a que termine el trabajo en curso") : "")
                     }
                 }
                 .buttonStyle(BotonSimple())

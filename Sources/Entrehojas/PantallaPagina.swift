@@ -19,7 +19,7 @@ struct SelectorArchivo: View {
                 }
             }
             // Con el mismo ancho para todos los nombres, el panel no se mueve al cambiar de archivo.
-            .labelsHidden().frame(width: 178)
+            .labelsHidden().frame(width: 178, alignment: .leading)
             Button("Abrir otro…") {
                 let antes = Set(modelo.archivos)
                 modelo.escogerArchivos(varios: false)
@@ -52,6 +52,8 @@ struct PantallaPagina: View {
     @State private var rubrica = RubricaElegida()
     /// En los demás PDF, si la firma va en la última página. Sin escoger, depende de dónde se marcó.
     @State private var enLaUltima: Bool?
+    /// El PDF con la firma puesta, para verla antes de guardar.
+    @State private var firmado: PDFDocument?
     // Formularios
     @State private var herramienta = Herramienta.llenar
     @State private var aplanar = false
@@ -73,7 +75,7 @@ struct PantallaPagina: View {
             } else {
                 HStack(spacing: 0) {
                     if let doc {
-                        LienzoPDF(documento: doc, marcas: marcas, modo: modo, irA: irA, alMarcar: marcar, alTocar: tocar, alTrazar: trazar)
+                        LienzoPDF(documento: firmado ?? doc, marcas: marcas, modo: modo, irA: irA, alMarcar: marcar, alTocar: tocar, alTrazar: trazar)
                     } else {
                         Text(falla ?? "").foregroundStyle(Estilo.error).padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
@@ -98,6 +100,20 @@ struct PantallaPagina: View {
             if modelo.utiles.count < 2 { (alcance, censura.enTodos) = (alcance == .todosLosPdf ? .estePdf : alcance, false) }
         }
         .onChange(of: url, initial: true) { abrir() }
+        .task(id: Firma(url: url, zona: zonas.first, rubrica: rubrica)) { await ponerFirma() }
+    }
+
+    private struct Firma: Equatable { var url: URL?, zona: Marca?, rubrica: RubricaElegida }
+
+    /// Pone la firma en una copia temporal, sin el certificado, y muestra esa copia.
+    private func ponerFirma() async {
+        guard funcion == .firmar else { return }
+        guard let url, let m = zonas.first, rubrica.lista else { return firmado = nil }
+        try? await Task.sleep(for: .milliseconds(200))
+        guard !Task.isCancelled else { return }
+        let r = rubrica.valor
+        let datos = await Task.detached { try? Firmar.muestra(url, pagina: m.pagina, zona: m.rect, r) }.value
+        if !Task.isCancelled { firmado = datos.flatMap(PDFDocument.init(data:)) }
     }
 
     private func abrir() {
@@ -119,8 +135,18 @@ struct PantallaPagina: View {
         switch funcion {
         case .censurar: censura[url].zonas
         case .editarTexto: edicion.elegido.map { [Marca(pagina: $0.pagina, rect: $0.renglon.caja.insetBy(dx: -2, dy: -1), clase: .renglon)] } ?? []
+        case .recortar: zonas + zonas.flatMap(fuera)
         default: zonas
         }
+    }
+
+    /// Lo que el recorte quita de la página: las cuatro franjas alrededor de lo marcado.
+    private func fuera(_ m: Marca) -> [Marca] {
+        guard let c = doc?.page(at: m.pagina)?.bounds(for: .cropBox) else { return [] }
+        let r = m.rect
+        return [CGRect(x: c.minX, y: r.maxY, width: c.width, height: c.maxY - r.maxY), CGRect(x: c.minX, y: c.minY, width: c.width, height: r.minY - c.minY),
+                CGRect(x: c.minX, y: r.minY, width: r.minX - c.minX, height: r.height), CGRect(x: r.maxX, y: r.minY, width: c.maxX - r.maxX, height: r.height)]
+            .filter { $0.width > 0.5 && $0.height > 0.5 }.map { Marca(pagina: m.pagina, rect: $0, clase: .fuera) }
     }
 
     private var listo: Bool {
@@ -433,7 +459,7 @@ private struct LlenarLista: View {
     }
 }
 
-struct RubricaElegida: Sendable {
+struct RubricaElegida: Equatable, Sendable {
     enum Clase: Hashable { case dibujar, escribir, imagen }
     var clase = Clase.dibujar
     var trazos: [[CGPoint]] = []

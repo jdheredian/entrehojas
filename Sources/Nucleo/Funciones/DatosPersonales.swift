@@ -46,9 +46,10 @@ public enum DatosPersonales {
             }
         }
         let textos = (0..<doc.pageCount).map { doc.page(at: $0)?.string ?? "" }
+        let ubicador = Ubicador(url)
         func lugares(_ i: Int, _ rango: NSRange) -> [Hallazgo.Lugar] {
-            guard let p = doc.page(at: i) else { return [] }
-            return (p.selection(for: rango)?.selectionsByLine() ?? []).map { .init(pagina: i, rect: $0.bounds(for: p)) }.filter { $0.rect.width > 0 }
+            guard let p = doc.page(at: i), let s = p.selection(for: rango) else { return [] }
+            return ubicador.zonas(s, p, i).map { .init(pagina: i, rect: $0) }
         }
         for (i, texto) in textos.enumerated() {
             for (clase, rango) in detectar(texto, clases) {

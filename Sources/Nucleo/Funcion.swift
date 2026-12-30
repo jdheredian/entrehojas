@@ -89,6 +89,26 @@ public enum Funcion: String, CaseIterable, Codable, Identifiable, Sendable {
     /// Las que toman todos los archivos y devuelven uno solo.
     public var junta: Bool { [.unir, .imagenesAPdf].contains(self) }
 
+    /// El programa que necesita y que no viene con la app.
+    public var programa: Externo? {
+        switch self {
+        case .officeAPdf: .libreOffice
+        case .pdfAMarkdown: .docling
+        case .pdfAPdfA: .ghostscript
+        default: nil
+        }
+    }
+
+    /// Si se puede ver cómo queda antes de guardarlo: sola, porque es rápido, o cuando la persona lo pide.
+    public enum Previa: Sendable { case sola, alPedir, ninguna }
+    public var previa: Previa {
+        switch self {
+        case .unir, .dividir, .girar, .quitarPaginas, .recortar, .numerar, .marcaDeAgua, .imagenesAPdf, .htmlAPdf, .comprimir, .reparar, .cambiarClave, .desbloquear: .sola
+        case .pdfAWord, .pdfAExcel, .pdfAPowerPoint, .pdfAImagenes, .pdfAMarkdown, .pdfAPdfA, .officeAPdf, .traducir: .alPedir
+        default: .ninguna
+        }
+    }
+
     /// Las que reciben un PDF, devuelven un PDF y no necesitan que alguien marque algo en la página.
     public static let encadenables: [Funcion] = [
         .unir, .girar, .quitarPaginas, .recortar, .numerar, .marcaDeAgua, .comprimir, .reparar, .ocr, .pdfAPdfA, .proteger, .desbloquear,

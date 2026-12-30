@@ -59,6 +59,9 @@ struct Principal: View {
             .scrollEdgeEffectHidden()
             .background(Estilo.fondo)
         }
+        .sheet(isPresented: Bindable(modelo.trabajo).mostrando) {
+            if let fin = modelo.trabajo.fin { VentanaResultado(fin: fin).environment(modelo) }
+        }
         .font(.letra(13))
         .foregroundStyle(Estilo.tinta)
         .tint(Estilo.acento)
