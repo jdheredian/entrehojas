@@ -29,6 +29,7 @@
 "No se pudo armar el PDF de salida." = "Could not build the output PDF.";
 "No se pudo leer %@. %@" = "Could not read %@. %@";
 "%@ tiene contraseña. Usa primero Quitar contraseña." = "%@ has a password. Use Remove Password first.";
+"%@ está dañado. Prueba primero con Reparar." = "%@ is damaged. Try Repair first.";
 "%@ no se puede abrir. Puede estar dañado: prueba primero con Reparar." = "%@ cannot be opened. It may be damaged: try Repair first.";
 "El rango \"%@\" no existe en un PDF de %lld páginas. Escríbelo como 1-3, 5, 8-10." = "The range \"%@\" does not exist in a PDF of %lld pages. Write it as 1-3, 5, 8-10.";
 "Página %lld" = "Page %lld";
