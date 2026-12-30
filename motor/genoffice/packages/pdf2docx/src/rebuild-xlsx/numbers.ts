@@ -76,6 +76,8 @@ function hintOf(digits: string): { mark: 'dot' | 'comma'; sure: boolean } | null
   const last = marks[marks.length - 1]
   if (last === undefined) return null
   const parts = digits.split(/[.,]/)
+  // Una dirección de red como 192.168.100.200 tiene la forma de una cifra con miles, así que no cuenta.
+  if (/^[0-9]+(?:\.[0-9]+){3}$/.test(digits) && parts.every((p) => Number(p) <= 255)) return null
   const groups = (from: string[]): boolean =>
     /^[1-9][0-9]{0,2}$/.test(from[0]!) && from.slice(1).every((g) => /^[0-9]{3}$/.test(g))
   const [own, other] = last === '.' ? (['dot', 'comma'] as const) : (['comma', 'dot'] as const)

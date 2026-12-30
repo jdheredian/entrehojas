@@ -55,6 +55,12 @@ test('fechas, códigos y ceros a la izquierda siguen como texto', () => {
   for (const c of [...celdas, '1,23', '1,2345']) assert.equal(parseCellValue(c).kind, 'text', c)
 })
 
+test('una dirección de red no es una cifra ni decide el formato', () => {
+  assert.deepEqual(leer(['192.168.100.200', '1.322'], [], 'dot'), ['192.168.100.200', 1.322])
+  // Donde el punto separa miles sí puede ser un valor.
+  assert.deepEqual(leer(['1.200.150.100', '$450.000', '1.491.000']), [1200150100, 450000, 1491000])
+})
+
 test('el formato de la celda conserva los decimales y la moneda del original', () => {
   const formato = (c: string) => {
     const v = parseCellValue(c, 'comma')
