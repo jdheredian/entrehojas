@@ -38,7 +38,7 @@ La app está en español y en inglés. El idioma se cambia en Ajustes y también
 
 Hace falta un Mac con chip M1 o posterior y macOS 26.
 
-1. Baja el archivo `Entrehojas-0.1.6.zip` de la página de [versiones](https://github.com/jdheredian/entrehojas/releases) y ábrelo.
+1. Baja el archivo `Entrehojas-0.1.7.zip` de la página de [versiones](https://github.com/jdheredian/entrehojas/releases) y ábrelo.
 2. Pasa Entrehojas a la carpeta Aplicaciones y ábrela. macOS la bloquea la primera vez, porque la app no tiene la firma de pago de Apple.
 3. Abre Ajustes del Sistema, entra a Privacidad y seguridad, baja hasta el aviso sobre Entrehojas y escoge Abrir de todos modos.
 
@@ -77,7 +77,7 @@ La app nunca escribe sobre el archivo original. Cada resultado es un archivo nue
 - Una conversión a Word, Excel o PowerPoint se parece al original, pero no queda idéntica. Las cifras de un documento importante se revisan contra el PDF.
 - Las fórmulas en su propio renglón quedan como imagen en Word y PowerPoint. Las que van dentro de un párrafo pueden perder símbolos, y una tabla con dos bloques lado a lado puede juntar columnas. En una tabla sin líneas entre las filas, cada renglón de una celda puede quedar como una fila aparte.
 - Pasar de Word, Excel o PowerPoint a PDF usa las letras instaladas en el Mac. Si el documento pide otra, sale en Helvetica Neue y el texto puede correrse. Una hoja de Excel más ancha que la página se reduce para que quepa, así que con muchas columnas la letra queda pequeña. Se puede apagar, y entonces sale partida en varias páginas, como al imprimirla. Un Word con cambios sin aceptar sale con ellos a la vista, también el texto borrado, y la app lo avisa.
-- La búsqueda de datos personales para censurar puede dejar pasar alguno. Lo que se marca sí se borra del archivo.
+- La búsqueda de datos personales para censurar puede dejar pasar alguno. Lo que se marca sí se borra del archivo, y también lo que está por fuera de la parte visible de las páginas, como lo que esconde un recorte. Recortar solo lo esconde.
 - La firma con certificado no incluye un sello de tiempo, porque ese sello lo da un servicio en internet.
 - El texto de un escaneado se reconoce en español y en inglés.
 
@@ -155,7 +155,7 @@ With several files you can also merge each folder into its own PDF, give each fi
 
 You need a Mac with an M1 chip or later and macOS 26.
 
-1. Download `Entrehojas-0.1.6.zip` from the [releases page](https://github.com/jdheredian/entrehojas/releases) and open it.
+1. Download `Entrehojas-0.1.7.zip` from the [releases page](https://github.com/jdheredian/entrehojas/releases) and open it.
 2. Move Entrehojas to Applications and open it. macOS blocks it the first time, because the app does not have Apple's paid signature.
 3. Open System Settings, go to Privacy & Security, scroll down to the notice about Entrehojas and choose Open Anyway.
 
