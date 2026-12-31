@@ -11,7 +11,11 @@ final class Ubicador {
         var tamano: Double
         var caja: CGRect
         var clave: String
+        var fuente: FuentePDF?
+        var bytes: Data
         var horizontal: Bool
+        /// No se ve, como el texto que el OCR pone debajo de una página escaneada.
+        var invisible: Bool
         /// Lleva el código del espacio. En algunas fuentes ese código es otra letra, así que solo cuenta si PDFKit no dice qué es.
         var espacio: Bool
         /// Lo que dice la letra, sin tildes ni mayúsculas. Un espacio queda vacío, y es nil si no se pudo saber.
@@ -29,7 +33,7 @@ final class Ubicador {
             for case .letra(let l) in piezas where l.ancho > 0 {
                 let m = l.matriz, t = estado.texto
                 letras.append(Suelta(base: CGPoint(x: m.tx, y: m.ty), tamano: abs(t.tamano) * hypot(m.c, m.d), caja: l.caja,
-                                     clave: "\(t.fuente?.nombre ?? "") \(l.bytes.base64EncodedString())", horizontal: abs(m.b) < 0.01 * abs(m.a), espacio: l.bytes == Data([32])))
+                                     clave: "\(t.fuente?.nombre ?? "") \(l.bytes.base64EncodedString())", fuente: t.fuente, bytes: l.bytes, horizontal: abs(m.b) < 0.01 * abs(m.a), invisible: t.modo == 3, espacio: l.bytes == Data([32])))
             }
             return [op]
         }
@@ -53,17 +57,36 @@ final class Ubicador {
     func zonas(_ s: PDFSelection, _ p: PDFPage, _ i: Int) -> [CGRect] {
         let renglones = s.selectionsByLine().filter { $0.pages.contains(p) }.map { (texto: Self.llano($0.string ?? ""), caja: $0.bounds(for: p)) }.filter { $0.caja.width > 0 }
         let cajas = renglones.map(\.caja), letras = letras(i), cerca = cajas.reduce(CGRect.null) { $0.union($1) }.insetBy(dx: -1, dy: -1)
-        guard !letras.isEmpty, renglones.contains(where: { !cuadra($0.texto, $0.caja, leer(letras.filter { cerca.contains($0.centro) }, p, i)) }) else { return cajas }
+        guard !letras.isEmpty, renglones.contains(where: { !cuadra($0.texto, $0.caja, leer(letras.filter { cerca.contains($0.centro) }, p, i)) }) else {
+            return cajas.map { soloSuRenglon($0, letras) }
+        }
         // Las letras de esos renglones, y también las que PDFKit dejó por fuera en los lados.
-        let leidas = leer(letras, p, i).filter { $0.dice != "" }, buscado = Self.llano(s.string ?? "")
+        let leidas = leer(letras, p, i).filter { $0.dice != "" }, segunFuente = letras.map(Self.segunFuente).filter { $0.dice != "" }, buscado = Self.llano(s.string ?? "")
         let primera = s.numberOfTextRanges(on: p) > 0 ? p.selection(for: NSRange(location: s.range(at: 0, on: p).location, length: 1))?.bounds(for: p) : nil
-        for orden in [leidas, enOrdenDeLectura(leidas)] {
+        // Primero va lo que dice la fuente, porque si los renglones se tocan PDFKit los junta en uno y dice mal qué letra hay en cada sitio.
+        for orden in [segunFuente, enOrdenDeLectura(segunFuente), leidas, enOrdenDeLectura(leidas)] {
             // Si el mismo dato está dos veces en esa parte de la página, se marcan las dos.
             let hallados = apariciones(buscado, orden, primera).filter { $0.contains { cerca.contains($0.centro) } }
-            if !hallados.isEmpty { return hallados.flatMap(porRenglon) }
+            if !hallados.isEmpty { return hallados.flatMap(porRenglon).map { soloSuRenglon($0, letras) } }
         }
         // Sin saber cuáles letras son, se marcan completos los renglones que toca. Es mejor marcar de más que dejar algo por fuera.
         return cajas + porRenglon(leidas.filter { (cerca.minY...cerca.maxY).contains($0.centro.y) })
+    }
+
+    /// Con los renglones muy pegados, la caja de PDFKit alcanza el de arriba o el de abajo y también lo borraría. De ese lado se deja hasta
+    /// donde llegan sus propias letras. En una página escaneada se queda entera, porque las letras del OCR no caen justo sobre la imagen.
+    private func soloSuRenglon(_ caja: CGRect, _ letras: [Suelta]) -> CGRect {
+        let propias = letras.filter { caja.contains($0.centro) }
+        guard let una = propias.first, propias.allSatisfy({ $0.horizontal && !$0.invisible && $0.mismoRenglon(una) }) else { return caja }
+        let minima = propias.reduce(CGRect.null) { $0.union($1.caja) }, normal = propias.reduce(minima) { $0.union($1.zona) }, otras = letras.filter { !$0.mismoRenglon(una) }
+        var r = caja
+        for hasta in [normal, minima] {
+            for l in otras where l.caja.intersects(r) {
+                let (abajo, arriba) = l.base.y > una.base.y ? (r.minY, min(r.maxY, max(hasta.maxY, l.caja.minY))) : (max(r.minY, min(hasta.minY, l.caja.maxY)), r.maxY)
+                r = CGRect(x: r.minX, y: abajo, width: r.width, height: arriba - abajo)
+            }
+        }
+        return r
     }
 
     /// La zona es buena si todas sus letras son del mismo renglón y son más o menos las del texto.
@@ -149,6 +172,21 @@ final class Ubicador {
             l.dice = dicen[l.clave] ?? (l.espacio ? "" : nil)
             return l
         }
+    }
+
+    /// Si una letra que PDFKit da en ese sitio es en realidad una que está por fuera de la zona, según lo que lee la app.
+    func esta(_ letra: String, _ sitio: CGRect, porFueraDe zona: CGRect, _ i: Int) -> Bool {
+        let dice = Self.llano(letra)
+        return letras(i).contains { l in
+            l.horizontal && (sitio.minX - 1...sitio.maxX + 1).contains(l.centro.x) && (l.zona.minY...l.zona.maxY).contains(sitio.midY)
+                && !l.caja.insetBy(dx: l.caja.width * 0.05, dy: l.caja.height * 0.05).intersects(zona) && Self.segunFuente(l).dice == dice
+        }
+    }
+
+    private static func segunFuente(_ l: Suelta) -> Suelta {
+        var l = l
+        l.dice = l.fuente?.letras[l.bytes.reduce(0) { $0 << 8 | Int($1) }].map(llano) ?? (l.espacio ? "" : nil)
+        return l
     }
 
     /// Quita las letras escritas dos veces casi en el mismo sitio, que es como algunos programas hacen la negrita.

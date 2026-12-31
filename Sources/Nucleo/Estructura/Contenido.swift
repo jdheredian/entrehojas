@@ -117,9 +117,13 @@ final class FuentePDF {
     private(set) var arriba = 0.5
     private var largos: [(Int, Int, Int)] = []
     private var cid: [(Int, Int, Int)]?
+    /// Qué letra es cada código, si la fuente lo dice.
+    private(set) lazy var letras = leerLetras()
+    private let leerLetras: () -> [Int: String]
 
     init(_ doc: DocPDF, _ o: Obj) {
         let d = doc.resolver(o).diccionario ?? [:]
+        leerLetras = { doc.letras(de: d) }
         nombre = doc.resolver(d["BaseFont"]).comoNombre ?? ""
         let tipo = doc.resolver(d["Subtype"]).comoNombre
         compuesta = tipo == "Type0"

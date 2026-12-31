@@ -43,6 +43,61 @@ import Testing
         #expect(p[450 * 900 + 800] > 60)
     }
 
+    /// Lo que esconde un recorte se borra aunque no se haya marcado, también en las páginas donde no se marcó nada.
+    @Test func censurarBorraLoQueEscondeUnRecorte() throws {
+        let t = try Taller()
+        func hoja(_ i: Int) -> (CGContext) -> Void {
+            { ctx in
+                Taller.texto("Se ve la hoja \(i) con el dato marcado", 72, 600)(ctx)
+                Taller.texto("Escondido arriba \(i)", 72, 760)(ctx)
+                Taller.texto("Escondido abajo \(i)", 72, 40)(ctx)
+                Taller.texto("Media palabra", 72, 98, 12)(ctx)
+                ctx.fill(CGRect(x: 300, y: 740, width: 40, height: 40))
+                ctx.stroke(CGRect(x: 150, y: 250, width: 100, height: 0.1))
+                ctx.draw(Taller.foto(400, 400), in: CGRect(x: 350, y: 20, width: 160, height: 160))
+            }
+        }
+        let a = try t.pdf("a.pdf", [hoja(1), hoja(2)]), conNota = PDFDocument(url: a)!
+        for (y, texto) in [(745.0, "Nota escondida"), (400, "Nota a la vista")] {
+            let n = PDFAnnotation(bounds: CGRect(x: 400, y: y, width: 100, height: 20), forType: .freeText, withProperties: nil)
+            n.contents = texto
+            conNota.page(at: 1)!.addAnnotation(n)
+        }
+        #expect(conNota.write(to: a))
+        // Se ve de 100 a 700 puntos de alto.
+        let b = try Paginas.recortar(a, CGRect(x: 0, y: 100.0 / 792, width: 1, height: 600.0 / 792), solo: nil, en: nil).archivos[0]
+        #expect(try Censurar.buscar("escondido", en: b).isEmpty)
+        let r = try Censurar.aplicar(b, try Censurar.buscar("dato", en: b), en: nil)
+        #expect(r.avisos.count == 2 && r.avisos[1].contains("por fuera"), "\(r.avisos)")
+
+        // Se abre el resultado con la página completa, que es como lo lee otro programa.
+        let doc = try DocPDF(Data(contentsOf: r.archivos[0]))
+        for p in doc.paginas() { doc.editarDic(p) { $0["CropBox"] = nil } }
+        let entero = try t.escribir("entero.pdf", doc.escribir()), s = textos(entero)
+        for (i, x) in s.enumerated() {
+            #expect(!x.contains("Escondido") && x.contains("Se ve la hoja \(i + 1) con el") && x.contains("Media palabra"), "\(x)")
+        }
+        let completo = PDFDocument(url: entero)!, antes = PDFDocument(url: b)!, despues = PDFDocument(url: r.archivos[0])!
+        #expect(completo.page(at: 1)!.annotations.compactMap(\.contents) == ["Nota a la vista"])
+        #expect(!String(decoding: try DocPDF(Data(contentsOf: r.archivos[0])).escribir(compacto: false), as: UTF8.self).contains("Nota escondida"))
+        // De la foto solo quedan los puntos que se ven, y el cuadro de arriba ya no está.
+        let img = try #require(Imagenes.pagina(completo.page(at: 1)!, ppp: 72)), p = [UInt8](DocPDF.pixeles(img, gris: true)!)
+        func punto(_ x: Int, _ y: Int) -> UInt8 { p[(791 - y) * img.width + x] }
+        #expect(punto(430, 60) > 250 && punto(430, 140) < 240 && punto(320, 760) > 250)
+        // Lo que se ve queda igual, salvo lo censurado.
+        let x = [UInt8](DocPDF.pixeles(Imagenes.pagina(antes.page(at: 1)!, ppp: 72)!, gris: true)!), y = [UInt8](DocPDF.pixeles(Imagenes.pagina(despues.page(at: 1)!, ppp: 72)!, gris: true)!)
+        let distintos = x.indices.filter { abs(Int(x[$0]) - Int(y[$0])) > 24 && !(90...110).contains($0 / 612) }.count
+        #expect(x.count == y.count && distintos < 20, "Cambian \(distintos) puntos")
+    }
+
+    /// Una página sin nada por fuera queda como estaba.
+    @Test func censurarNoTocaLasDemasPaginas() throws {
+        let t = try Taller(), a = try t.numerado("a", 3)
+        let r = try Censurar.aplicar(a, [1: [CGRect(x: 70, y: 695, width: 40, height: 20)]], en: nil), antes = try DocPDF(Data(contentsOf: a)), despues = try DocPDF(Data(contentsOf: r.archivos[0]))
+        for i in [0, 2] { #expect(antes.contenido(antes.paginas()[i]) == despues.contenido(despues.paginas()[i])) }
+        #expect(r.avisos.count == 1 && textos(r.archivos[0]) == ["Hoja 1 de a", "de a", "Hoja 3 de a"], "\(textos(r.archivos[0]))")
+    }
+
     @Test func editarCambiaSoloEseRenglon() throws {
         let t = try Taller(), a = try Self.mezcla(t), rs = try EditarTexto.renglones(a, pagina: 0)
         #expect(rs.map(\.texto) == ["Cuenta 0123 a nombre de Persona Ficticia", "Este renglón se queda"])

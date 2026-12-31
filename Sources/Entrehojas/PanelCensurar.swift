@@ -99,7 +99,7 @@ struct PanelCensurar: View {
             Spacer()
             Button("Quitar todas") { c = CensuraEnCurso() }.buttonStyle(BotonSimple()).disabled(c.zonas.isEmpty)
         }
-        Text("La copia pierde también los metadatos, los adjuntos y las etiquetas de accesibilidad, porque pueden repetir lo censurado.").font(.letra(12)).foregroundStyle(Estilo.suave)
+        Text("La copia pierde también lo que está por fuera de la parte visible de las páginas, los metadatos, los adjuntos y las etiquetas de accesibilidad, porque pueden repetir lo censurado.").font(.letra(12)).foregroundStyle(Estilo.suave)
             .onDisappear { busqueda?.cancel() }
     }
 

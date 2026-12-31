@@ -117,8 +117,8 @@ import Testing
         #expect(veces(despues) == 0, "\(n): \"\(palabra)\" quedó \(veces(despues)) de \(veces(antes)) veces")
         // Lo demás se queda: se pierde como mucho lo censurado y sus vecinas pegadas.
         let a = antes.filter { !$0.isWhitespace }.count, d = despues.filter { !$0.isWhitespace }.count
-        let comoImagen = r.avisos.count > 1
-        if comoImagen { print("IMAGEN: \(n): \(r.avisos[1])") }
+        let comoImagen = r.avisos.contains { $0.contains("como imagen") }
+        if comoImagen { print("IMAGEN: \(n): \(r.avisos.last!)") }
         #expect(comoImagen || a - d <= veces(antes) * (palabra.count + 3) + a / 100, "\(n): se perdieron \(a - d) letras de \(a) al censurar \(veces(antes)) veces \"\(palabra)\"")
     }
 

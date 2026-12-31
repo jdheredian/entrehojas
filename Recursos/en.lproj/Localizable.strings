@@ -67,10 +67,11 @@
 "Quedó texto debajo de la censura, así que no se guardó nada." = "Some text was left under the redaction, so nothing was saved.";
 "No se pudo comprobar la censura, así que no se guardó nada." = "The redaction could not be checked, so nothing was saved.";
 "Lo censurado se borró del archivo. También se quitaron los metadatos, los adjuntos y las etiquetas de accesibilidad, que podían repetirlo." = "The redacted content was deleted from the file. Metadata, attachments and accessibility tags were also removed, because they could repeat it.";
+"También se borró lo que había por fuera de la parte visible de las páginas, que no se veía pero seguía en el archivo." = "Anything outside the visible part of the pages was also deleted. It could not be seen but was still in the file.";
 "Páginas que quedaron como imagen, porque su texto no se podía borrar por partes: %@." = "Pages saved as images, because their text could not be deleted in parts: %@.";
 "El PDF está dañado. Usa primero Reparar." = "The PDF is damaged. Use Repair first.";
 "Marca primero lo que hay que censurar." = "Mark what has to be redacted first.";
-"La copia pierde también los metadatos, los adjuntos y las etiquetas de accesibilidad, porque pueden repetir lo censurado." = "The copy also loses its metadata, attachments and accessibility tags, because they can repeat the redacted content.";
+"La copia pierde también lo que está por fuera de la parte visible de las páginas, los metadatos, los adjuntos y las etiquetas de accesibilidad, porque pueden repetir lo censurado." = "The copy also loses anything outside the visible part of its pages, its metadata, attachments and accessibility tags, because they can repeat the redacted content.";
 "Marcar un texto en todo el documento" = "Mark a text in the whole document";
 "Nombre, número o frase" = "Name, number or phrase";
 "Marcar" = "Mark";

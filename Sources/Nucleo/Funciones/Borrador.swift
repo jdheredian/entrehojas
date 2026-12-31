@@ -33,7 +33,8 @@ func parteDentro(_ poligono: [CGPoint], _ r: CGRect) -> Double {
 
 /// Quita del contenido de una página lo que cae en unas zonas.
 ///
-/// Al censurar quita letras, trazos y los puntos de las imágenes. Al reemplazar texto solo quita letras.
+/// Al censurar quita letras, trazos y los puntos de las imágenes, también lo que queda por fuera de la parte visible de la página.
+/// Al reemplazar texto solo quita letras.
 final class Borrador: Recorrido {
     struct Quitada {
         var letra: Letra
@@ -44,16 +45,46 @@ final class Borrador: Recorrido {
 
     let zonas: [CGRect]
     let soloTexto: Bool
+    /// La parte visible de la página, si también se borra lo que queda por fuera de ella.
+    let visible: CGRect?
+    /// Lo que rodea la parte visible, con un punto de holgura para no tocar lo que se ve en el borde.
+    private let alrededor: [CGRect]
     private(set) var quitadas: [Quitada] = []
     private(set) var cambios = 0
+    /// Había algo por fuera de la parte visible.
+    private(set) var habiaFuera = false
+    /// Una imagen que se sale de la página no se pudo leer, así que lo que tiene por fuera sigue ahí.
+    private(set) var quedoFuera = false
     /// Hay texto cuya posición no se puede calcular, así que no se puede asegurar que se borró.
     private(set) var dudoso = false
+    /// Lo mismo, en una parte de la página que las zonas no tocan.
+    private(set) var dudosoLejos = false
 
-    init(_ doc: DocPDF, zonas: [CGRect], soloTexto: Bool) {
+    /// El trazo más grueso de la página, para no quitar una línea que se asoma por el borde.
+    private var grosor = 1.0
+
+    init(_ doc: DocPDF, zonas: [CGRect], soloTexto: Bool, visible: CGRect? = nil) {
         self.zonas = zonas
         self.soloTexto = soloTexto
+        self.visible = visible
+        alrededor = visible.map { Self.alrededor(de: $0.insetBy(dx: -1, dy: -1)) } ?? []
         super.init(doc)
     }
+
+    /// Los cuatro rectángulos que rodean a otro.
+    static func alrededor(de v: CGRect) -> [CGRect] {
+        let l = 100_000.0
+        return [CGRect(x: v.minX - l, y: v.minY - l, width: l, height: v.height + 2 * l), CGRect(x: v.maxX, y: v.minY - l, width: l, height: v.height + 2 * l),
+                CGRect(x: v.minX, y: v.minY - l, width: v.width, height: l), CGRect(x: v.minX, y: v.maxY, width: v.width, height: l)]
+    }
+
+    /// Está completo por fuera de la parte visible.
+    private func fuera(_ p: [CGPoint], holgura: Double = 1) -> Bool {
+        visible.map { parteDentro(p, $0.insetBy(dx: -holgura, dy: -holgura)) == 0 } ?? false
+    }
+
+    /// Una parte queda por fuera de la parte visible.
+    private func seSale(_ p: [CGPoint]) -> Bool { visible.map { v in !p.allSatisfy(v.insetBy(dx: -1, dy: -1).contains) } ?? false }
 
     /// Recorre la página y deja en ella el contenido ya limpio.
     func limpiar(_ pagina: Int) {
@@ -94,6 +125,11 @@ final class Borrador: Recorrido {
                     partes.append(.real(l.hueco))
                     quito = true
                     quitadas.append(Quitada(letra: l, texto: estado.texto, color: estado.relleno, zona: z))
+                } else if let visible, !l.esquinas.allSatisfy(visible.contains), parteDentro(l.esquinas, visible) < 0.5 {
+                    // De una letra cortada por el borde se deja la que se ve en más de la mitad, que PDFKit sí encuentra.
+                    cerrar()
+                    partes.append(.real(l.hueco))
+                    (quito, habiaFuera) = (true, true)
                 } else {
                     corrida.append(l.bytes)
                 }
@@ -112,8 +148,17 @@ final class Borrador: Recorrido {
     private func toca(_ p: [CGPoint]) -> Bool { zonas.contains { parteDentro(p, $0) > 0 } }
 
     override func forma(_ op: Op, _ nombre: String, _ num: Int?, _ f: Flujo) -> [Op] {
-        if let bbox = doc.rect(f.dic["BBox"]), !toca(cuadro(bbox, doc.matriz(f.dic["Matrix"]).concatenating(estado.ctm))) { return [op] }
+        let eraDudoso = dudoso
+        var lejos = false
+        if let bbox = doc.rect(f.dic["BBox"]) {
+            let c = cuadro(bbox, doc.matriz(f.dic["Matrix"]).concatenating(estado.ctm))
+            if fuera(c) { return sinElla(nombre) }
+            // Al censurar se recorre siempre, porque el borde de la forma también puede esconder algo que está por fuera de la página.
+            lejos = !toca(c)
+            if visible == nil, lejos { return [op] }
+        }
         let antes = cambios, ops = recorrerForma(f)
+        if lejos, dudoso, !eraDudoso { (dudoso, dudosoLejos) = (false, true) }
         guard cambios > antes else { return [op] }
         // La forma puede usarse en otras páginas: la original se deja y aquí se pone una copia limpia.
         reemplazados.insert(nombre)
@@ -121,6 +166,14 @@ final class Borrador: Recorrido {
         dic["Resources"] = .dic(sinReemplazados(ops, recursosDeForma))
         for k in ["Filter", "DecodeParms", "Length", "StructParents", "PieceInfo", "Metadata"] { dic[k] = nil }
         return [Op("Do", [.nombre(poner(DocPDF.flujoComprimido(dic, Contenido.escribir(ops))))])]
+    }
+
+    /// Una imagen o una forma que está completa por fuera de la parte visible se quita.
+    private func sinElla(_ nombre: String) -> [Op] {
+        cambios += 1
+        habiaFuera = true
+        reemplazados.insert(nombre)
+        return []
     }
 
     /// Agrega un objeto a los recursos que se están recorriendo.
@@ -133,16 +186,31 @@ final class Borrador: Recorrido {
     }
 
     override func imagen(_ op: Op, _ nombre: String, _ num: Int?, _ f: Flujo) -> [Op] {
-        guard !soloTexto, toca(cuadro(CGRect(x: 0, y: 0, width: 1, height: 1), estado.ctm)) else { return [op] }
+        let c = cuadro(CGRect(x: 0, y: 0, width: 1, height: 1), estado.ctm)
+        if fuera(c) { return sinElla(nombre) }
+        let tocada = !soloTexto && toca(c), salida = seSale(c)
+        guard tocada || salida else { return [op] }
+        let nueva = tapar(f)
+        if nueva == nil, !tocada {
+            quedoFuera = true
+            return [op]
+        }
+        if salida { habiaFuera = true }
         cambios += 1
         reemplazados.insert(nombre)
-        guard let nueva = tapar(f) else { return [] }
+        guard let nueva else { return [] }
         return [Op("Do", [.nombre(poner(nueva))])]
     }
 
     override func imagenSuelta(_ op: Op) -> [Op] {
-        guard !soloTexto, toca(cuadro(CGRect(x: 0, y: 0, width: 1, height: 1), estado.ctm)), var d = op.args.first?.diccionario else { return [op] }
-        cambios += 1
+        let c = cuadro(CGRect(x: 0, y: 0, width: 1, height: 1), estado.ctm)
+        let tocada = !soloTexto && toca(c), salida = seSale(c)
+        guard tocada || salida, var d = op.args.first?.diccionario else { return [op] }
+        if fuera(c) {
+            cambios += 1
+            habiaFuera = true
+            return []
+        }
         let nombres = ["G": "DeviceGray", "RGB": "DeviceRGB", "CMYK": "DeviceCMYK", "I": "Indexed", "Fl": "FlateDecode", "LZW": "LZWDecode",
                        "DCT": "DCTDecode", "CCF": "CCITTFaxDecode", "RL": "RunLengthDecode", "A85": "ASCII85Decode", "AHx": "ASCIIHexDecode"]
         func completo(_ o: Obj) -> Obj {
@@ -151,7 +219,14 @@ final class Borrador: Recorrido {
         }
         for k in ["ColorSpace", "Filter"] { d[k] = d[k].map(completo) }
         d["Subtype"] = .nombre("Image")
-        guard let nueva = tapar(Flujo(dic: d, datos: op.datos ?? Data())) else { return [] }
+        let nueva = tapar(Flujo(dic: d, datos: op.datos ?? Data()))
+        if nueva == nil, !tocada {
+            quedoFuera = true
+            return [op]
+        }
+        if salida { habiaFuera = true }
+        cambios += 1
+        guard let nueva else { return [] }
         return [Op("Do", [.nombre(poner(nueva))])]
     }
 
@@ -160,6 +235,9 @@ final class Borrador: Recorrido {
     override func trazo(_ camino: [Op], _ pintar: Op) -> [Op] {
         guard !soloTexto, pintar.nombre != "n" else { return camino + [pintar] }
         var quedan: [Op] = [], tramo: [Op] = [], puntos: [CGPoint] = [], curvas = 0, quito = false
+        // Un trazo que además recorta lo que sigue se deja, porque sin él se vería lo que estaba tapado.
+        let recorta = camino.contains { $0.nombre.hasPrefix("W") }, linea = "SsBb".contains(pintar.nombre.first!)
+        let holgura = 1 + (linea ? grosor * max(hypot(estado.ctm.a, estado.ctm.b), hypot(estado.ctm.c, estado.ctm.d)) : 0)
         func cerrar() {
             defer {
                 tramo = []
@@ -168,6 +246,10 @@ final class Borrador: Recorrido {
             }
             if let primero = puntos.first {
                 let caja = puntos.dropFirst().reduce(CGRect(origin: primero, size: .zero)) { $0.union(CGRect(origin: $1, size: .zero)) }
+                if let visible, !recorta, !visible.insetBy(dx: -holgura, dy: -holgura).intersects(caja.insetBy(dx: -0.01, dy: -0.01)) {
+                    (quito, habiaFuera) = (true, true)
+                    return
+                }
                 for z in zonas {
                     let dentro = z.insetBy(dx: -1, dy: -1).contains(caja)
                     let dibujo = curvas > 0 || puntos.count > 6
@@ -195,25 +277,30 @@ final class Borrador: Recorrido {
         return quedan.isEmpty ? [] : quedan + [pintar]
     }
 
+    override func otra(_ op: Op) -> [Op] {
+        if op.nombre == "w" { grosor = max(grosor, op.num(0)) }
+        return [op]
+    }
+
     // MARK: Imágenes
 
-    /// Una copia de la imagen con la zona en negro. Los puntos originales no quedan en el archivo.
+    /// Una copia de la imagen con la zona en negro y en blanco lo que queda por fuera de la parte visible. Los puntos originales no quedan en el archivo.
     private func tapar(_ f: Flujo) -> Obj? {
         guard let w = doc.resolver(f.dic["Width"]).comoEntero, let h = doc.resolver(f.dic["Height"]).comoEntero,
               abs(estado.ctm.a * estado.ctm.d - estado.ctm.b * estado.ctm.c) > 1e-9 else { return nil }
         let aImagen = estado.ctm.inverted()
-        func pintar(_ img: CGImage, gris: Bool, _ color: CGColor) -> CGImage? {
+        func pintar(_ img: CGImage, gris: Bool, _ color: CGColor, fuera: CGColor? = nil) -> CGImage? {
             guard let ctx = Imagenes.lienzo(img.width, img.height, gris: gris) else { return nil }
             ctx.interpolationQuality = .none
             ctx.draw(img, in: CGRect(x: 0, y: 0, width: img.width, height: img.height))
-            ctx.setFillColor(color)
             ctx.setStrokeColor(color)
             ctx.setLineWidth(3)
             ctx.setShouldAntialias(false)
-            for z in zonas {
+            for (z, porFuera) in alrededor.map({ ($0, true) }) + zonas.map({ ($0, false) }) {
+                ctx.setFillColor(porFuera ? fuera ?? color : color)
                 ctx.addLines(between: cuadro(z, aImagen.concatenating(CGAffineTransform(scaleX: Double(img.width), y: Double(img.height)))))
                 ctx.closePath()
-                ctx.drawPath(using: .fillStroke)
+                ctx.drawPath(using: porFuera ? .fill : .fillStroke)
             }
             return ctx.makeImage()
         }
@@ -242,7 +329,7 @@ final class Borrador: Recorrido {
         let espacio = doc.resolver(f.dic["ColorSpace"]), partes = espacio.lista ?? []
         let esGris = ["DeviceGray", "CalGray"].contains(espacio.comoNombre ?? partes.first.map { doc.resolver($0).comoNombre ?? "" } ?? "")
             || partes.count > 1 && doc.resolver(partes[1]).diccionario.map { doc.resolver($0["N"]).comoEntero == 1 } ?? false
-        guard let img = doc.imagen(f, gris: esGris), let limpia = pintar(img, gris: esGris, negro) else { return nil }
+        guard let img = doc.imagen(f, gris: esGris), let limpia = pintar(img, gris: esGris, negro, fuera: blanco) else { return nil }
         dic["ColorSpace"] = .nombre(esGris ? "DeviceGray" : "DeviceRGB")
         dic["BitsPerComponent"] = .entero(8)
         if case .flujo(let m) = doc.resolver(f.dic["SMask"]), let alfa = doc.imagen(m, gris: true),

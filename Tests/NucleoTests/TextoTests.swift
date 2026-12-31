@@ -67,6 +67,35 @@ import Testing
         #expect(s.contains("El nivel de") || frase != "noviembre es el más alto")
     }
 
+    /// Con los renglones muy pegados solo se borra lo marcado, completo, y lo de arriba y lo de abajo se queda.
+    @Test(arguments: [8.0, 9, 10, 11, 12], ["Helvetica", "Times New Roman", "Arial", "Verdana"]) func censurarConRenglonesPegados(salto: Double, letra: String) throws {
+        let t = try Taller(), renglon = "El dato secreto queda aparte"
+        let a = try t.pdf("a.pdf", [{ c in
+            for (k, s) in ["Primero va la bodega de Pasto", renglon, "Tercero va la bodega de Tunja"].enumerated() { Taller.texto(s, 72, 700 - Double(k) * salto, 12, letra)(c) }
+        }])
+        for frase in ["dato secreto", "dato", "queda aparte", "El dato"] {
+            let s = textos(try Censurar.aplicar(a, try Censurar.buscar(frase, en: a), en: t.carpeta).archivos[0])[0]
+            let queda = "Primero va la bodega de Pasto \(renglon.replacingOccurrences(of: frase, with: "")) Tercero va la bodega de Tunja"
+            #expect(s.filter { !$0.isWhitespace } == queda.filter { !$0.isWhitespace }, "\(frase)")
+        }
+    }
+
+    /// La comprobación del final ve lo que siga en la zona, también con renglones pegados o texto girado.
+    @Test func laComprobacionVeLoQueQueda() throws {
+        let t = try Taller()
+        let pegado = try t.pdf("pegado.pdf", [{ c in for k in 0..<3 { Taller.texto("El dato secreto queda aparte", 72, 700 - 10 * Double(k), 12)(c) } }])
+        let girado = try t.pdf("girado.pdf", [{ c in
+            c.translateBy(x: 200, y: 300)
+            c.rotate(by: .pi / 4)
+            Taller.texto("El dato secreto queda aparte", 0, 0, 24)(c)
+        }])
+        for a in [pegado, girado] {
+            let zonas = try Censurar.buscar("dato secreto", en: a), r = try Censurar.aplicar(a, zonas, en: t.carpeta)
+            let antes = try Data(contentsOf: a), despues = try Data(contentsOf: r.archivos[0])
+            #expect(Censurar.quedaTexto(antes, zonas) == [0] && Censurar.quedaTexto(despues, zonas).isEmpty && r.avisos.count == 1, "\(a.lastPathComponent)")
+        }
+    }
+
     /// Una letra que cambia de largo al compararla, como la "ﬁ" unida, no daña la búsqueda en el resto de la página.
     @Test func buscarConLetrasUnidas() throws {
         let t = try Taller(), f = Taller.texto

@@ -27,21 +27,29 @@ public enum Censurar {
 
     /// Borra del archivo lo que hay en cada zona y deja un rectángulo negro en su lugar.
     /// Las zonas van en las coordenadas internas de cada página, que son las que usa PDFKit.
+    ///
+    /// También borra en todas las páginas lo que está por fuera de la parte visible, como lo que esconde un recorte. La búsqueda no lo
+    /// ve, así que la persona no sabe que sigue ahí, y otro programa lo puede leer.
     public static func aplicar(_ url: URL, _ zonas: [Int: [CGRect]], en carpeta: URL?) throws -> Resultado {
         guard zonas.values.contains(where: { !$0.isEmpty }) else { throw ErrorPDF("Marca primero lo que hay que censurar.") }
         let original = try Archivos.abrir(url), doc = try Archivos.abrirEstructura(url), paginas = doc.paginas()
         guard paginas.count == original.pageCount else { throw ErrorPDF("El PDF está dañado. Usa primero Reparar.") }
-        var secretos: Set<String> = [], dudosas: Set<Int> = []
-        for (i, rects) in zonas {
+        var secretos: Set<String> = [], dudosas: Set<Int> = [], porMirar: Set<Int> = [], habiaFuera = false
+        for i in paginas.indices {
+            let rects = zonas[i] ?? [], visible = doc.caja(paginas[i]).caja
             for r in rects {
                 for linea in original.page(at: i)?.selection(for: r)?.string?.components(separatedBy: .newlines) ?? [] {
                     let s = linea.trimmingCharacters(in: .whitespaces)
                     if s.count > 3 { secretos.insert(s) }
                 }
             }
-            let b = Borrador(doc, zonas: rects, soloTexto: false)
+            let b = Borrador(doc, zonas: rects, soloTexto: false, visible: visible)
             b.limpiar(paginas[i])
-            if b.dudoso { dudosas.insert(i) }
+            if b.dudoso && !rects.isEmpty || b.quedoFuera { dudosas.insert(i) }
+            let notasFuera = quitarAnotacionesDeFuera(doc, paginas[i], visible)
+            if b.habiaFuera || notasFuera { habiaFuera = true }
+            if b.habiaFuera || b.dudoso || b.dudosoLejos || doc.rect(doc.obtener(paginas[i]).diccionario?["MediaBox"]) != visible { porMirar.insert(i) }
+            guard !rects.isEmpty else { continue }
             quitarAnotaciones(doc, paginas[i], rects)
             let cajas = rects.map { "\(Obj.escribirNumero($0.minX)) \(Obj.escribirNumero($0.minY)) \(Obj.escribirNumero($0.width)) \(Obj.escribirNumero($0.height)) re" }
             doc.agregarContenido(paginas[i], Data("q 0 g \(cajas.joined(separator: " ")) f Q\n".utf8))
@@ -51,6 +59,7 @@ public enum Censurar {
         var datos = doc.escribir()
         // Se vuelve a abrir el resultado y se busca texto en cada zona. Si queda algo, la página pasa a ser una imagen.
         dudosas.formUnion(quedaTexto(datos, zonas))
+        dudosas.formUnion(quedaFuera(datos, porMirar))
         if !dudosas.isEmpty {
             guard let vista = PDFDocument(data: datos) else { throw ErrorPDF("No se pudo comprobar la censura, así que no se guardó nada.") }
             for i in dudosas {
@@ -60,11 +69,12 @@ public enum Censurar {
                 volverImagen(doc, paginas[i], img, jpg)
             }
             datos = doc.escribir()
-            guard quedaTexto(datos, zonas).isEmpty else { throw ErrorPDF("Quedó texto debajo de la censura, así que no se guardó nada.") }
+            guard quedaTexto(datos, zonas).isEmpty, quedaFuera(datos, porMirar).isEmpty else { throw ErrorPDF("Quedó texto debajo de la censura, así que no se guardó nada.") }
         }
         let salida = Archivos.salida(para: url, sufijo: Funcion.censurar.sufijo, en: carpeta)
         try Archivos.guardar(datos, en: salida)
         var avisos = [tr("Lo censurado se borró del archivo. También se quitaron los metadatos, los adjuntos y las etiquetas de accesibilidad, que podían repetirlo.")]
+        if habiaFuera { avisos.append(tr("También se borró lo que había por fuera de la parte visible de las páginas, que no se veía pero seguía en el archivo.")) }
         if !dudosas.isEmpty {
             avisos.append(tr("Páginas que quedaron como imagen, porque su texto no se podía borrar por partes: \(dudosas.sorted().map { String($0 + 1) }.joined(separator: ", "))."))
         }
@@ -73,13 +83,74 @@ public enum Censurar {
 
     static func quedaTexto(_ datos: Data, _ zonas: [Int: [CGRect]]) -> Set<Int> {
         guard let doc = PDFDocument(data: datos) else { return Set(zonas.keys) }
+        lazy var ubicador = Ubicador(try? DocPDF(datos))
         return Set(zonas.filter { i, rects in
-            rects.contains { r in
-                // El borde se deja por fuera para no contar la letra vecina, que apenas lo toca.
-                let centro = r.insetBy(dx: min(2, r.width * 0.15), dy: min(2, r.height * 0.25))
-                return !(doc.page(at: i)?.selection(for: centro)?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            guard let p = doc.page(at: i) else { return true }
+            return rects.contains { r in
+                // El borde se deja por fuera para no contar la letra vecina, que apenas lo toca. Si los renglones se tocan, PDFKit también
+                // entrega letras de otro renglón o de los lados del hueco, así que cada una se busca en el sitio que le da la app.
+                leeAlgo(p, r.insetBy(dx: min(2, r.width * 0.15), dy: min(2, r.height * 0.25))) { !ubicador.esta($0, $1, porFueraDe: r, i) }
             }
         }.keys)
+    }
+
+    /// Si PDFKit lee en una zona alguna letra que cuente, según lo que dice y el sitio que ocupa.
+    private static func leeAlgo(_ p: PDFPage, _ zona: CGRect, _ cuenta: (String, CGRect) -> Bool) -> Bool {
+        guard let x = p.selection(for: zona), !(x.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        let s = (p.string ?? "") as NSString
+        return (0..<x.numberOfTextRanges(on: p)).contains { k in
+            let r = x.range(at: k, on: p)
+            return (r.location..<min(r.location + r.length, s.length)).contains { j in
+                let letra = s.substring(with: NSRange(location: j, length: 1)).trimmingCharacters(in: .whitespacesAndNewlines)
+                return !letra.isEmpty && cuenta(letra, p.characterBounds(at: j).standardized)
+            }
+        }
+    }
+
+    /// Las páginas donde todavía se puede leer algo por fuera de la parte visible. Para verlo, se abre una copia con las páginas más grandes.
+    static func quedaFuera(_ datos: Data, _ cuales: Set<Int>) -> Set<Int> {
+        guard !cuales.isEmpty else { return [] }
+        guard let doc = try? DocPDF(datos), let cerrada = PDFDocument(data: datos) else { return cuales }
+        let paginas = doc.paginas(), visibles = paginas.map { doc.caja($0).caja }, lado = 7000.0
+        for i in cuales where i < paginas.count {
+            let v = visibles[i], grande = Obj.rect(CGRect(x: v.midX - lado, y: v.midY - lado, width: 2 * lado, height: 2 * lado))
+            doc.editarDic(paginas[i]) { ($0["MediaBox"], $0["CropBox"]) = (grande, grande) }
+        }
+        guard let vista = PDFDocument(data: doc.escribir()) else { return cuales }
+        return cuales.filter { i in
+            guard i < paginas.count, let p = vista.page(at: i) else { return true }
+            func letras(_ p: PDFPage?) -> Int { (p?.string ?? "").reduce(0) { $0 + ($1.isWhitespace ? 0 : 1) } }
+            guard letras(p) > letras(cerrada.page(at: i)) else { return false }
+            // Una letra que se asoma por el borde también se ve, así que no cuenta.
+            let v = visibles[i]
+            return Borrador.alrededor(de: v).contains { leeAlgo(p, $0) { !$1.insetBy(dx: -1, dy: -1).intersects(v) } }
+        }
+    }
+
+    /// Quita las notas, los enlaces y los campos que están completos por fuera de la parte visible.
+    private static func quitarAnotacionesDeFuera(_ doc: DocPDF, _ pagina: Int, _ visible: CGRect) -> Bool {
+        guard let notas = doc.resolver(doc.obtener(pagina).diccionario?["Annots"]).lista else { return false }
+        var quitadas: Set<Int> = []
+        let quedan = notas.filter { o in
+            // La ventana de un comentario suele ir al lado de la página y no tiene texto propio.
+            guard let d = doc.resolver(o).diccionario, d["Subtype"]?.comoNombre != "Popup", let r = doc.rect(d["Rect"]), !visible.intersects(r) else { return true }
+            for n in [o.referencia, d["Popup"]?.referencia] { if let n { quitadas.insert(n) } }
+            return false
+        }.filter { !quitadas.contains($0.referencia ?? -1) }
+        guard quedan.count < notas.count else { return false }
+        doc.editarDic(pagina) { $0["Annots"] = .arreglo(quedan) }
+        for n in quitadas {
+            // El valor de un campo puede estar en su campo padre. Si otra parte del mismo campo sí se ve, se deja.
+            if let padre = doc.obtener(n).diccionario?["Parent"]?.referencia, let hijos = doc.resolver(doc.obtener(padre).diccionario?["Kids"]).lista {
+                let otros = hijos.filter { !quitadas.contains($0.referencia ?? -1) }
+                doc.editarDic(padre) {
+                    $0["Kids"] = .arreglo(otros)
+                    if otros.isEmpty { for k in ["V", "DV", "RV"] { $0[k] = nil } }
+                }
+            }
+            doc.cambiar(n, .nulo)
+        }
+        return true
     }
 
     private static func quitarAnotaciones(_ doc: DocPDF, _ pagina: Int, _ zonas: [CGRect]) {
