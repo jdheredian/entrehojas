@@ -45,25 +45,26 @@ public enum DatosPersonales {
                 hallados[clave]!.lugares.append(l)
             }
         }
-        let textos = (0..<doc.pageCount).map { doc.page(at: $0)?.string ?? "" }
-        let ubicador = Ubicador(url)
+        let estructura = try? Archivos.abrirEstructura(url), ubicador = Ubicador(estructura)
+        let paginas = try LectorDeTexto(estructura).leer(doc)
+        /// El rango va en el texto de PDFKit.
         func lugares(_ i: Int, _ rango: NSRange) -> [Hallazgo.Lugar] {
             guard let p = doc.page(at: i), let s = p.selection(for: rango) else { return [] }
             return ubicador.zonas(s, p, i).map { .init(pagina: i, rect: $0) }
         }
-        for (i, texto) in textos.enumerated() {
-            for (clase, rango) in detectar(texto, clases) {
-                let s = (texto as NSString).substring(with: rango)
-                agregar(clase, s.split(whereSeparator: \.isWhitespace).joined(separator: " "), lugares(i, rango))
+        for (i, t) in paginas.enumerated() {
+            for (clase, rango) in detectar(t.s, clases) {
+                let s = (t.s as NSString).substring(with: rango)
+                agregar(clase, s.split(whereSeparator: \.isWhitespace).joined(separator: " "), lugares(i, t.enPDFKit(rango)))
             }
         }
         // Un dato que se reconoció una vez se busca en todo el documento, porque en otra página puede estar donde no se reconoce solo.
-        let llanos = textos.map(llano)
         for clave in orden {
-            let h = hallados[clave]!, palabras = llano(h.texto).split(separator: " ").map { NSRegularExpression.escapedPattern(for: String($0)) }
-            let patron = try! NSRegularExpression(pattern: #"(?<![\p{L}\d])"# + palabras.joined(separator: #"\s+"#) + #"(?![\p{L}\d])"#)
-            for (i, s) in llanos.enumerated() {
-                for m in patron.matches(in: s, range: NSRange(location: 0, length: (s as NSString).length)) { agregar(h.clase, h.texto, lugares(i, m.range)) }
+            let h = hallados[clave]!
+            guard let frase = Frase(h.texto, completa: true) else { continue }
+            for (i, t) in paginas.enumerated() {
+                guard let p = doc.page(at: i) else { continue }
+                for r in frase.tramos(t, p) { agregar(h.clase, h.texto, lugares(i, r)) }
             }
         }
         return orden.compactMap { hallados[$0] }.filter { !$0.lugares.isEmpty }.map { h in
@@ -71,12 +72,6 @@ public enum DatosPersonales {
             h.lugares.sort { ($0.pagina, -$0.rect.maxY, $0.rect.minX) < ($1.pagina, -$1.rect.maxY, $1.rect.minX) }
             return h
         }
-    }
-
-    /// El texto sin tildes ni mayúsculas, con el mismo largo para que los lugares coincidan.
-    private static func llano(_ s: String) -> String {
-        let r = s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
-        return r.utf16.count == s.utf16.count ? r : s
     }
 
     // MARK: En un texto

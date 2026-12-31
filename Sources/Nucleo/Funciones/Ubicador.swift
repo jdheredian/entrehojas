@@ -43,9 +43,9 @@ final class Ubicador {
     private var sinLeer: Set<Sitio> = []
     private struct Sitio: Hashable { var clave: String, x: Int, y: Int }
 
-    /// Sin el archivo, o si no se puede leer por dentro, se usan las zonas de PDFKit.
-    init(_ url: URL?) {
-        doc = url.flatMap { try? Archivos.abrirEstructura($0) }
+    /// Si el archivo no se puede leer por dentro, se usan las zonas de PDFKit.
+    init(_ doc: DocPDF?) {
+        self.doc = doc
         paginas = doc?.paginas() ?? []
     }
 

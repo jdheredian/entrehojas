@@ -23,18 +23,19 @@ public enum Comparar {
     private struct Palabra {
         var s: String
         var pagina: Int
+        /// En el texto de PDFKit.
         var rango: NSRange
     }
 
-    private static func palabras(_ doc: PDFDocument) -> [Palabra] {
-        (0..<doc.pageCount).flatMap { i -> [Palabra] in
-            guard let s = doc.page(at: i)?.string as NSString? else { return [] }
+    private static func palabras(_ url: URL, _ doc: PDFDocument) throws -> [Palabra] {
+        try LectorDeTexto(url).leer(doc).enumerated().flatMap { i, t -> [Palabra] in
             var r: [Palabra] = [], ini = 0
-            let blancos = CharacterSet.whitespacesAndNewlines
+            let s = t.s as NSString, blancos = CharacterSet.whitespacesAndNewlines
             for k in 0...s.length {
                 let corta = k == s.length || (UnicodeScalar(s.character(at: k)).map(blancos.contains) ?? false)
                 if corta {
-                    if k > ini { r.append(Palabra(s: s.substring(with: NSRange(location: ini, length: k - ini)), pagina: i, rango: NSRange(location: ini, length: k - ini))) }
+                    let rango = NSRange(location: ini, length: k - ini)
+                    if k > ini { r.append(Palabra(s: s.substring(with: rango), pagina: i, rango: t.enPDFKit(rango))) }
                     ini = k + 1
                 }
             }
@@ -43,7 +44,7 @@ public enum Comparar {
     }
 
     public static func comparar(_ a: URL, _ b: URL) throws -> Comparacion {
-        let da = try Archivos.abrir(a), db = try Archivos.abrir(b), pa = palabras(da), pb = palabras(db)
+        let da = try Archivos.abrir(a), db = try Archivos.abrir(b), pa = try palabras(a, da), pb = try palabras(b, db)
         var c = Comparacion()
         for (ra, rb) in try cambios(pa.map(\.s), pb.map(\.s)) {
             func marcar(_ doc: PDFDocument, _ ps: ArraySlice<Palabra>, _ en: inout [Int: [CGRect]]) {

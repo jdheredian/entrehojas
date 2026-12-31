@@ -67,6 +67,7 @@ enum Captura {
         if pedidas?.contains("gestos6") ?? false { await manos.censurarVarios() }
         if pedidas?.contains("gestos7") ?? false { await manos.firmarVarios() }
         if pedidas?.contains("gestos8") ?? false { await manos.llenarConLista() }
+        if let x = e["BUSCAR"] { await manos.censurarBuscando(x) }
         if pedidas?.contains("previa") ?? false { await manos.verComoQueda((e["PREVIA"] ?? "").split(separator: ",").compactMap { Funcion(rawValue: String($0)) }) }
         // INSTALAR y DESINSTALAR reciben los programas. Con SOLOAPP no se usan los que ya tenga el Mac.
         let programas = { (n: String) in (e[n] ?? "").split(separator: ",").compactMap { Externo(rawValue: String($0)) } }
@@ -127,7 +128,10 @@ private struct Manos {
     }
     private func tecla(_ s: String, _ codigo: UInt16, _ m: NSEvent.ModifierFlags = []) {
         for t in [NSEvent.EventType.keyDown, .keyUp] {
-            if let e = NSEvent.keyEvent(with: t, location: .zero, modifierFlags: m, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: v.windowNumber, context: nil, characters: s, charactersIgnoringModifiers: s, isARepeat: false, keyCode: codigo) { NSApp.sendEvent(e) }
+            if let e = NSEvent.keyEvent(with: t, location: .zero, modifierFlags: m, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: v.windowNumber, context: nil, characters: s, charactersIgnoringModifiers: s, isARepeat: false, keyCode: codigo) {
+                // Los atajos solo llegan a la ventana de adelante, y puede que la persona esté usando otra.
+                if m.contains(.command), !v.isKeyWindow { if t == .keyDown { _ = v.performKeyEquivalent(with: e) } } else { NSApp.sendEvent(e) }
+            }
         }
     }
     private func correr() async {
@@ -252,6 +256,21 @@ private struct Manos {
         await foto("gesto-censurar-varios-3")
         await correr()
         await foto("gesto-censurar-varios-4")
+    }
+
+    /// Escribe un texto en el campo que lo marca en todo el documento y guarda sin él.
+    func censurarBuscando(_ texto: String) async {
+        await abrir(.censurar)
+        // Un clic simulado deja el campo esperando que se suelte un ratón de verdad, así que se entra sin él.
+        func campos(_ x: NSView) -> [NSTextField] { (x as? NSTextField).map { [$0] } ?? x.subviews.flatMap(campos) }
+        guard let c = campos(v.contentView!).first(where: { $0.isEditable && $0.placeholderString == tr("Nombre, número o frase") }) else { return print("no está el campo") }
+        v.makeFirstResponder(c)
+        (v.firstResponder as? NSTextView)?.insertText(texto, replacementRange: NSRange(location: NSNotFound, length: 0))
+        tecla("\r", 36)
+        try? await Task.sleep(for: .milliseconds(1200))
+        await foto("gesto-buscar-texto-1")
+        await correr()
+        await foto("gesto-buscar-texto-2")
     }
 
     func firmarVarios() async {

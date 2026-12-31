@@ -24,7 +24,7 @@ import Testing
 
     @Test func censurarBorraElTexto() throws {
         let t = try Taller(), a = try Self.mezcla(t)
-        let zonas = Censurar.buscar("persona ficticia", en: PDFDocument(url: a)!)
+        let zonas = try Censurar.buscar("persona ficticia", en: a)
         #expect(zonas[0]?.count == 1)
         let r = try Censurar.aplicar(a, zonas, en: nil), s = textos(r.archivos[0])[0]
         #expect(!s.contains("Persona") && !s.contains("Ficticia"))

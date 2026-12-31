@@ -81,7 +81,7 @@ import Testing
 
     @Test func censurarVarios() async throws {
         let t = try Taller(), xs = try ["a", "b"].map { n in try t.pdf("\(n).pdf", [Taller.texto("Secreto de \(n)", 72, 700), Taller.texto("Queda \(n)", 72, 700)]) }
-        let zonas = xs.map { u in (url: u, zonas: Censurar.buscar("secreto", en: PDFDocument(url: u)!)) }
+        let zonas = try xs.map { u in (url: u, zonas: try Censurar.buscar("secreto", en: u)) }
         let r = try await Ejecutor.censurar(zonas, en: nil)
         #expect(r.archivos.map(\.lastPathComponent) == ["a (censurado).pdf", "b (censurado).pdf"] && r.avisos.count == 1)
         for (u, n) in zip(r.archivos, ["a", "b"]) {
@@ -166,7 +166,7 @@ import Testing
         let tel = try #require(h.first { $0.clase == .telefonos })
         #expect(tel.texto.filter(\.isNumber) == "3105550102", "\(tel.texto)")
         let porDato = Dictionary(grouping: h.flatMap(\.lugares), by: \.pagina).mapValues { $0.map(\.rect) }
-        let escrito = Censurar.buscar("310 555 010 2", en: PDFDocument(url: a)!)
+        let escrito = try Censurar.buscar("310 555 010 2", en: a)
         for zonas in [porDato, escrito] {
             let r = try Censurar.aplicar(a, zonas, en: t.carpeta), s = textos(r.archivos[0])[0], letras = s.filter { !$0.isWhitespace }
             #expect(!letras.contains("310555010") && letras.contains("viernesalenhoras"), "\(s)")

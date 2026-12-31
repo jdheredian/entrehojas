@@ -2,17 +2,25 @@ import Foundation
 import PDFKit
 
 public enum Censurar {
-    /// Las zonas donde aparece un texto, por página. Sirve para censurar todas sus apariciones.
-    public static func buscar(_ texto: String, en doc: PDFDocument) -> [Int: [CGRect]] {
-        var r: [Int: [CGRect]] = [:]
-        let ubicador = Ubicador(doc.documentURL)
-        let buscado = texto.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !buscado.isEmpty else { return r }
-        for s in doc.findString(buscado, withOptions: [.caseInsensitive, .diacriticInsensitive]) {
+    /// Las zonas donde aparece un texto, por página. Sirve para censurar todas sus apariciones, también las que pasan de un renglón a otro.
+    public static func buscar(_ texto: String, en url: URL) throws -> [Int: [CGRect]] {
+        guard let frase = Frase(texto) else { return [:] }
+        let vista = try Archivos.abrir(url), doc = try? Archivos.abrirEstructura(url), ubicador = Ubicador(doc)
+        var tramos: [Int: [NSRange]] = [:]
+        for (i, t) in try LectorDeTexto(doc).leer(vista).enumerated() { tramos[i] = vista.page(at: i).map { frase.tramos(t, $0) } }
+        // PDFKit también busca, por si reconoce una letra que aquí se compara distinto.
+        for s in vista.findString(texto.trimmingCharacters(in: .whitespacesAndNewlines), withOptions: [.caseInsensitive, .diacriticInsensitive]) {
             for p in s.pages {
-                let i = doc.index(for: p)
-                r[i, default: []] += ubicador.zonas(s, p, i)
+                for k in 0..<s.numberOfTextRanges(on: p) {
+                    let r = s.range(at: k, on: p), i = vista.index(for: p)
+                    if tramos[i]?.contains(where: { NSIntersectionRange($0, r).length > 0 }) != true { tramos[i, default: []].append(r) }
+                }
             }
+        }
+        var r: [Int: [CGRect]] = [:]
+        for (i, rangos) in tramos where !rangos.isEmpty {
+            guard let p = vista.page(at: i) else { continue }
+            r[i] = rangos.compactMap { p.selection(for: $0) }.flatMap { ubicador.zonas($0, p, i) }
         }
         return r
     }
@@ -93,6 +101,7 @@ public enum Censurar {
 
     /// Quita lo que puede repetir el texto censurado por fuera de la página.
     private static func limpiarDocumento(_ doc: DocPDF, _ secretos: Set<String>) {
+        let juntos = Set(secretos.map(TextoDePagina.junto)).filter { !$0.isEmpty }
         doc.editarTrailer { $0["Info"] = nil }
         guard let raiz = doc.resolver(.ref(doc.raiz)).diccionario else { return }
         if let nombres = raiz["Names"], var d = doc.resolver(nombres).diccionario {
@@ -109,8 +118,8 @@ public enum Censurar {
             if d["Metadata"] != nil || d["PieceInfo"] != nil || d["Thumb"] != nil || d["ActualText"] != nil || d["Alt"] != nil {
                 doc.editarDic(n) { for k in ["Metadata", "PieceInfo", "Thumb", "ActualText", "Alt"] { $0[k] = nil } }
             }
-            // Los títulos del índice que repiten lo censurado.
-            if d["Parent"] != nil, let titulo = doc.resolver(d["Title"]).texto, secretos.contains(where: { titulo.localizedCaseInsensitiveContains($0) || $0.localizedCaseInsensitiveContains(titulo) }) {
+            // Los títulos del índice que repiten lo censurado. Se comparan sin espacios, porque PDFKit a veces los deja por fuera.
+            if d["Parent"] != nil, let titulo = doc.resolver(d["Title"]).texto.map(TextoDePagina.junto), !titulo.isEmpty, juntos.contains(where: { titulo.contains($0) || $0.contains(titulo) }) {
                 doc.editarDic(n) { $0["Title"] = .texto("Censurado") }
             }
         }

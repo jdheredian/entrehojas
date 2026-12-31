@@ -301,7 +301,7 @@ public enum Resumir {
     }
 
     static func resumir(_ url: URL, _ o: Opciones, en carpeta: URL?, _ progreso: Progreso) async throws -> Resultado {
-        let doc = try Archivos.abrir(url), texto = doc.string ?? ""
+        let texto = try LectorDeTexto(url).leer(Archivos.abrir(url)).map(\.s).joined(separator: "\n")
         guard texto.filter(\.isLetter).count > 100 else {
             throw ErrorPDF("\(url.lastPathComponent) casi no tiene texto. Si es un escaneado, usa primero Reconocer texto.")
         }

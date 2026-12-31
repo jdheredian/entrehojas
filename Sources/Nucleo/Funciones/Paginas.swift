@@ -69,7 +69,7 @@ public enum Paginas {
         case .texto:
             let buscado = o.textoDivision.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !buscado.isEmpty else { throw ErrorPDF("Escribe el texto con el que empieza cada archivo.") }
-            partes = PorContenido.porTexto(buscado, (0..<n).map { doc.page(at: $0)?.string ?? "" })
+            partes = PorContenido.porTexto(buscado, try LectorDeTexto(url).leer(doc).map(\.s))
             guard partes.count > 1 || partes[0].nombre != nil else {
                 throw ErrorPDF("\"\(buscado)\" no divide a \(url.lastPathComponent), porque no aparece o solo está en la primera página. Si es un escaneado, usa primero Reconocer texto.")
             }

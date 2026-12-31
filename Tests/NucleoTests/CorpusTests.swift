@@ -111,7 +111,7 @@ import Testing
         let antes = try await leer(url)
         let palabras = s.split(whereSeparator: { !$0.isLetter }).map(String.init).filter { $0.count >= 6 && $0.allSatisfy(\.isASCII) && antes.contains($0) }
         guard let palabra = palabras.max(by: { $0.count < $1.count }) else { return }
-        let r = try Censurar.aplicar(url, Censurar.buscar(palabra, en: doc), en: t.carpeta)
+        let r = try Censurar.aplicar(url, try Censurar.buscar(palabra, en: url), en: t.carpeta)
         let despues = try await leer(r.archivos[0])
         func veces(_ x: String) -> Int { x.lowercased().components(separatedBy: palabra.lowercased()).count - 1 }
         #expect(veces(despues) == 0, "\(n): \"\(palabra)\" quedó \(veces(despues)) de \(veces(antes)) veces")
@@ -120,5 +120,32 @@ import Testing
         let comoImagen = r.avisos.count > 1
         if comoImagen { print("IMAGEN: \(n): \(r.avisos[1])") }
         #expect(comoImagen || a - d <= veces(antes) * (palabra.count + 3) + a / 100, "\(n): se perdieron \(a - d) letras de \(a) al censurar \(veces(antes)) veces \"\(palabra)\"")
+    }
+
+    /// Busca frases que otro programa ve en las primeras páginas. Las tiene que encontrar y no pueden quedar después de censurarlas.
+    @Test(.enabled(if: FileManager.default.isExecutableFile(atPath: "/opt/homebrew/bin/pdftotext")), arguments: archivos)
+    func censurarFrases(url: URL) async throws {
+        guard let doc = PDFDocument(url: url), !doc.isLocked, !doc.isEncrypted, doc.pageCount <= 40 else { return }
+        let n = url.lastPathComponent, t = try Taller("frases")
+        func leer(_ u: URL) async throws -> String { try await Externo.correr(URL(fileURLWithPath: "/opt/homebrew/bin/pdftotext"), ["-raw", "-l", "3", u.path, "-"]) }
+        func junto(_ s: String) -> String { TextoDePagina.llano(s.precomposedStringWithCompatibilityMapping).split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+        let antes = try await leer(url)
+        // Parejas de palabras del mismo renglón, repartidas por el texto.
+        let todas = antes.split(separator: "\n").flatMap { r -> [String] in
+            let p = r.split(separator: " ").map(String.init)
+            return zip(p, p.dropFirst()).filter { a, b in [a, b].allSatisfy { x in x.count >= 4 && x.allSatisfy { $0.isLetter && $0.isASCII } } }.map { "\($0) \($1)" }
+        }
+        let frases = Set(stride(from: 0, to: todas.count, by: max(1, todas.count / 6)).map { todas[$0] })
+        guard !frases.isEmpty else { return }
+        var zonas: [Int: [CGRect]] = [:]
+        for f in frases {
+            let z = try Censurar.buscar(f, en: url)
+            #expect(!z.isEmpty, "\(n): no encuentra \"\(f)\"")
+            zonas.merge(z) { $0 + $1 }
+        }
+        guard !zonas.isEmpty else { return }
+        let r = try Censurar.aplicar(url, zonas, en: t.carpeta), despues = junto(try await leer(r.archivos[0]))
+        for f in frases { #expect(!despues.contains(junto(f)), "\(n): quedó \"\(f)\"") }
+        print("FRASES", frases.count, n)
     }
 }

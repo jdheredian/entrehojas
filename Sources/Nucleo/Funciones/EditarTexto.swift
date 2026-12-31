@@ -53,6 +53,7 @@ final class LectorDeRenglones: Recorrido {
     func leer(_ pagina: Int, _ vista: PDFPage) -> [Renglon] {
         letras = []
         _ = recorrerPagina(pagina)
+        let todo = doc.paginas().firstIndex(of: pagina).map { LectorDeTexto(doc).leer(vista, $0) }
         var r: [Renglon] = [], actual: [Suelta] = []
         func escala(_ s: Suelta) -> Double { s.texto.tamano * hypot(s.letra.matriz.c, s.letra.matriz.d) }
         func cerrar() {
@@ -63,8 +64,9 @@ final class LectorDeRenglones: Recorrido {
             var caja = actual.reduce(CGRect.null) { $0.union($1.letra.caja) }
             let angulo = atan2(a.letra.matriz.b, a.letra.matriz.a)
             if abs(angulo) < 0.01 { caja = CGRect(x: caja.minX, y: a.letra.matriz.ty - 0.22 * t, width: caja.width, height: 0.95 * t) }
-            guard let s = vista.selection(for: caja.insetBy(dx: 0.2, dy: t * 0.2))?.string?.trimmingCharacters(in: .whitespacesAndNewlines),
+            guard let sel = vista.selection(for: caja.insetBy(dx: 0.2, dy: t * 0.2)), var s = sel.string?.trimmingCharacters(in: .whitespacesAndNewlines),
                   !s.isEmpty else { return }
+            if let todo, todo.corregido { s = (0..<sel.numberOfTextRanges(on: vista)).map { todo.desde(sel.range(at: $0, on: vista)) }.joined(separator: " ") }
             r.append(Renglon(caja: caja, texto: s.replacingOccurrences(of: "\n", with: " "), tamano: t,
                              base: CGPoint(x: a.letra.matriz.tx, y: a.letra.matriz.ty), angulo: angulo, fuente: f.nombre,
                              negrita: f.negrita, cursiva: f.cursiva, serifa: f.conSerifa, fija: f.monoespaciada, color: a.color))

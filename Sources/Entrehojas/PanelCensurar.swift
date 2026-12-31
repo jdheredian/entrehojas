@@ -195,7 +195,7 @@ struct PanelCensurar: View {
         guard !t.enTodos else { return buscarEnTodos() }
         let texto = buscado
         nota = ""
-        enCada({ Censurar.buscar(texto, en: try Archivos.abrir($0)) }) { u, r in
+        enCada({ try Censurar.buscar(texto, en: $0) }) { u, r in
             let nuevas = agregar(r, a: u)
             nota = nuevas.isEmpty ? (r.isEmpty ? tr("No aparece en el texto. Si es un escaneado, márcalo a mano.") : tr("Ya estaba marcado.")) : tr("Zonas nuevas: \(nuevas.count). Páginas donde aparece: \(r.count).")
         }
@@ -213,7 +213,7 @@ struct PanelCensurar: View {
         let texto = buscado
         var zonas = 0, archivos = 0
         nota = ""
-        enCada({ Censurar.buscar(texto, en: try Archivos.abrir($0)) }) { u, r in
+        enCada({ try Censurar.buscar(texto, en: $0) }) { u, r in
             let n = agregar(r, a: u).count
             guard n > 0 else { return }
             (zonas, archivos) = (zonas + n, archivos + 1)
