@@ -174,7 +174,7 @@ public enum Resumir {
         p.executableURL = programa
         p.arguments = ["serve"]
         // Solo atiende a este equipo, y no hereda la salida de la app.
-        var entorno = ["OLLAMA_HOST": "127.0.0.1:11434", "OLLAMA_NO_CLOUD": "1"]
+        var entorno = ["OLLAMA_HOST": "127.0.0.1:\(puerto)", "OLLAMA_NO_CLOUD": "1"]
         // El que instala la app guarda sus modelos en la misma carpeta, para que al desinstalarlo se vaya todo.
         if Externo.ollama.esDeLaApp { entorno["HOME"] = Instalador.app.carpeta(.ollama).path }
         p.environment = ProcessInfo.processInfo.environment.merging(entorno) { $1 }
@@ -187,7 +187,14 @@ public enum Resumir {
         throw ErrorPDF("Ollama no respondió.")
     }
 
-    private static let servidor = URL(string: "http://127.0.0.1:11434")!
+    private static let puerto: String = {
+        #if DEBUG
+        // Para probar el que instala la app sin cerrar el que ya esté abierto.
+        if let p = ProcessInfo.processInfo.environment["PUERTO"] { return p }
+        #endif
+        return "11434"
+    }()
+    private static let servidor = URL(string: "http://127.0.0.1:\(puerto)")!
 
     /// Con la sesión común, macOS guardaba en la caché de la app una copia de lo que se le manda a Ollama y de lo que responde.
     private static let sesion = URLSession(configuration: .ephemeral)

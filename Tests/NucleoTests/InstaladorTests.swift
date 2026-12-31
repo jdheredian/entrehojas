@@ -85,10 +85,49 @@ import Testing
         await #expect(throws: CancellationError.self) { try await tarea.value }
         #expect(Date().timeIntervalSince(inicio) < 10 && !fm.fileExists(atPath: i.carpeta(.ghostscript).path))
 
+        // Mientras se baja, todo está en la carpeta del programa, y al cancelar tampoco queda nada en la temporal.
+        func sueltas() throws -> Set<String> { Set(try fm.contentsOfDirectory(atPath: fm.temporaryDirectory.path).filter { $0.hasPrefix("CFNetworkDownload") }) }
+        func servir(_ estado: String, _ puerto: Int) async throws -> (Process, Instalador.Receta) {
+            let p = Process(), responde = "printf 'HTTP/1.1 \(estado)\\r\\nContent-Length: 90000000\\r\\n\\r\\n'; head -c 3000000 /dev/zero; sleep 10"
+            (p.executableURL, p.arguments) = (URL(fileURLWithPath: "/bin/sh"), ["-c", "(\(responde)) | /usr/bin/nc -l 127.0.0.1 \(puerto) > /dev/null"])
+            try p.run()
+            try await Task.sleep(for: .milliseconds(500))
+            return (p, .init(archivos: [.init(url: "http://127.0.0.1:\(puerto)/grande.zip", bytes: 90_000_000, suma: otra)], espacio: 1) { _, _, _ in })
+        }
+        let puerto = Int.random(in: 20000...60000), antes = try sueltas(), (servidor, grande) = try await servir("200 OK", puerto)
+        defer { servidor.terminate() }
+        let baja = Task { try await i.instalar(.ghostscript, grande) { _ in } }
+        try await Task.sleep(for: .seconds(1))
+        #expect(i.peso(.ghostscript) > 1_000_000)
+        #expect(try sueltas() == antes)
+        baja.cancel()
+        await #expect(throws: CancellationError.self) { try await baja.value }
+        #expect(try !fm.fileExists(atPath: i.carpeta(.ghostscript).path) && sueltas() == antes)
+        let (caido, conError) = try await servir("503 Service Unavailable", puerto + 1)
+        defer { caido.terminate() }
+        await #expect(throws: ErrorPDF("127.0.0.1 respondió con el error 503. Prueba más tarde.")) { try await i.instalar(.ghostscript, conError) { _ in } }
+
         // Si la app se cerró a media instalación, lo que quedó se borra al abrirla.
         try fm.createDirectory(at: i.carpeta(.docling), withIntermediateDirectories: true)
         i.limpiar()
         #expect(!fm.fileExists(atPath: i.carpeta(.docling).path))
+    }
+
+    /// Quien instaló LibreOffice con la 0.1.5 lo conserva, con el nombre nuevo.
+    @Test func laInstalacionAnteriorDeLibreOfficeSirve() throws {
+        let t = try Taller(), fm = FileManager.default, i = Instalador(base: t.carpeta.appendingPathComponent("programas"))
+        let c = i.carpeta(.libreOffice), viejo = c.appendingPathComponent("LibreOffice.app/Contents/MacOS/soffice")
+        try fm.createDirectory(at: viejo.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("#!/bin/sh\n".utf8).write(to: viejo)
+        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: viejo.path)
+        try Data().write(to: c.appendingPathComponent("listo"))
+        #expect(!i.esta(.libreOffice))
+        i.mudar()
+        i.limpiar()
+        #expect(i.programa(.libreOffice)?.path.hasSuffix("libreOffice/LibreOffice/Contents/MacOS/soffice") == true)
+        // Si ya tiene el nombre nuevo, no pasa nada.
+        i.mudar()
+        #expect(try i.esta(.libreOffice) && fm.contentsOfDirectory(atPath: c.path).sorted() == ["LibreOffice", "listo"])
     }
 
     /// Las direcciones y las sumas tienen la forma correcta. Que coincidan con lo publicado lo dice scripts/programas.sh.

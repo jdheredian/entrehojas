@@ -27,6 +27,7 @@ final class Programas {
     func falta(_ f: Funcion) -> Externo? { f.programa.flatMap { ruta($0) == nil ? $0 : nil } }
 
     private init() {
+        Instalador.app.mudar()
         // Lo que quedó a medias si la app se cerró mientras instalaba.
         Task.detached {
             Instalador.app.limpiar()
@@ -125,7 +126,9 @@ struct InstalarPrograma: View {
         let p = Programas.app, c = p.enCurso[e]
         let orden = forma == .columna ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: forma == .fila ? .center : .top, spacing: 12))
         orden {
-            Group {
+            ZStack(alignment: forma == .fila ? .leading : .topLeading) {
+                // Guarda el espacio del texto más largo, para que nada se mueva cuando empieza la descarga.
+                Text(loQueFalta).hidden()
                 if let c {
                     TimelineView(.periodic(from: c.inicio, by: 1)) { Text(c.texto($0.date)).monospacedDigit().foregroundStyle(Estilo.suave) }
                 } else {

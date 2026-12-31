@@ -205,7 +205,12 @@ struct Hoja: View {
         .task(id: url) {
             guard url.pathExtension.lowercased() == "pdf" else { return }
             // Se lee completo porque los archivos de una muestra se borran cuando llega la siguiente.
-            let d = (try? Data(contentsOf: url, options: .mappedIfSafe)).flatMap(PDFDocument.init(data:))
+            // Se lee aparte porque uno que está en iCloud puede tardar en bajar, y mientras tanto la ventana tiene que responder.
+            let u = url, tarda = Task { if (try? await Task.sleep(for: .milliseconds(400))) != nil { doc = nil } }
+            let datos = await Task.detached { try? Data(contentsOf: u, options: .mappedIfSafe) }.value
+            tarda.cancel()
+            guard !Task.isCancelled else { return }
+            let d = datos.flatMap(PDFDocument.init(data:))
             falla = d == nil ? tr("Este PDF no abre. Prueba con Reparar.") : d!.isLocked ? tr("Este PDF pide una contraseña para abrirse.") : nil
             doc = falla == nil ? d : nil
         }

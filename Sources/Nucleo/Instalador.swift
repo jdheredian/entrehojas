@@ -111,6 +111,12 @@ public struct Instalador: Sendable {
         do { try FileManager.default.removeItem(at: c) } catch { throw ErrorPDF("No se pudo quitar \(e.nombre). \(error.localizedDescription)") }
     }
 
+    /// La versión 0.1.5 dejaba LibreOffice con otro nombre. Se le cambia para que no haya que bajarlo otra vez.
+    public func mudar() {
+        let c = carpeta(.libreOffice)
+        try? FileManager.default.moveItem(at: c.appendingPathComponent("LibreOffice.app"), to: c.appendingPathComponent("LibreOffice"))
+    }
+
     /// Borra lo que quedó a medias si la app se cerró mientras instalaba.
     public func limpiar() {
         for e in Externo.allCases where !esta(e) { try? quitar(e) }
@@ -126,14 +132,17 @@ public struct Instalador: Sendable {
 }
 
 /// Baja un archivo y dice cuánto va. Se cancela con la tarea.
-private final class Bajada: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
-    private var salida: URL!, avance: (@Sendable (Int64) -> Void)!, fin: CheckedContinuation<Void, Error>?, falla: Error?
-    private var ultimo = Date.distantPast
+private final class Bajada: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    private var salida: FileHandle!, avance: (@Sendable (Int64) -> Void)!, fin: CheckedContinuation<Void, Error>?, falla: Error?
+    private var llega: Int64 = 0, ultimo = Date.distantPast
 
-    func bajar(_ url: URL, a salida: URL, _ avance: @escaping @Sendable (Int64) -> Void) async throws {
-        (self.salida, self.avance) = (salida, avance)
+    func bajar(_ url: URL, a archivo: URL, _ avance: @escaping @Sendable (Int64) -> Void) async throws {
+        // Se escribe de una vez en la carpeta del programa. Las descargas de macOS van a la carpeta temporal y al cancelarlas pueden quedar ahí.
+        try Data().write(to: archivo)
+        (salida, self.avance) = (try FileHandle(forWritingTo: archivo), avance)
+        defer { try? salida.close() }
         // Sin caché ni cookies, para no dejar rastro en ninguna parte.
-        let s = URLSession(configuration: .ephemeral, delegate: self, delegateQueue: nil), t = s.downloadTask(with: url)
+        let s = URLSession(configuration: .ephemeral, delegate: self, delegateQueue: nil), t = s.dataTask(with: url)
         defer { s.finishTasksAndInvalidate() }
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { c in
@@ -143,21 +152,25 @@ private final class Bajada: NSObject, URLSessionDownloadDelegate, @unchecked Sen
         } onCancel: { t.cancel() }
     }
 
-    func urlSession(_: URLSession, downloadTask: URLSessionDownloadTask, didWriteData _: Int64, totalBytesWritten n: Int64, totalBytesExpectedToWrite _: Int64) {
-        guard Date().timeIntervalSince(ultimo) > 0.2 else { return }
-        ultimo = Date()
-        avance(n)
+    func urlSession(_: URLSession, dataTask t: URLSessionDataTask, didReceive r: URLResponse) async -> URLSession.ResponseDisposition {
+        guard let h = r as? HTTPURLResponse, h.statusCode != 200 else { return .allow }
+        falla = ErrorPDF("\(t.originalRequest?.url?.host() ?? "") respondió con el error \(h.statusCode). Prueba más tarde.")
+        return .cancel
     }
 
-    func urlSession(_: URLSession, downloadTask t: URLSessionDownloadTask, didFinishDownloadingTo u: URL) {
-        do {
-            if let r = t.response as? HTTPURLResponse, r.statusCode != 200 { throw ErrorPDF("\(t.originalRequest?.url?.host() ?? "") respondió con el error \(r.statusCode). Prueba más tarde.") }
-            try FileManager.default.moveItem(at: u, to: salida)
-        } catch { falla = error }
+    func urlSession(_: URLSession, dataTask t: URLSessionDataTask, didReceive d: Data) {
+        do { try salida.write(contentsOf: d) } catch {
+            falla = falla ?? error
+            return t.cancel()
+        }
+        llega += Int64(d.count)
+        guard Date().timeIntervalSince(ultimo) > 0.2 else { return }
+        ultimo = Date()
+        avance(llega)
     }
 
     func urlSession(_: URLSession, task: URLSessionTask, didCompleteWithError e: Error?) {
-        if let e {
+        if falla == nil, let e {
             let cancelada = (e as? URLError)?.code == .cancelled
             falla = cancelada ? CancellationError() : ErrorPDF("No se pudo bajar de \(task.originalRequest?.url?.host() ?? ""). \(e.localizedDescription)")
         }
@@ -173,7 +186,7 @@ extension Externo {
     var dentro: String {
         switch self {
         case .ghostscript: "bin/gs"
-        case .libreOffice: "LibreOffice.app/Contents/MacOS/soffice"
+        case .libreOffice: "LibreOffice/Contents/MacOS/soffice"
         case .docling: "bin/docling"
         case .ollama: "ollama"
         }
@@ -223,9 +236,10 @@ extension Instalador.Receta {
                      bytes: 301_958_954, suma: "1629464ee5531ffc20f22a9136ec0161931de99d79ca0013e5cab547117dcf5d")],
         espacio: 1300 * mega
     ) { c, bajados, _ in
-        let disco = c.appendingPathComponent("disco"), app = c.appendingPathComponent("LibreOffice.app")
+        let disco = c.appendingPathComponent("disco"), app = c.appendingPathComponent("LibreOffice")
         try FileManager.default.createDirectory(at: disco, withIntermediateDirectories: true)
         try await orden("/usr/bin/hdiutil", ["attach", bajados[0].path, "-nobrowse", "-readonly", "-noautoopen", "-mountpoint", disco.path])
+        // Con el nombre terminado en .app, macOS lo ofrece en "Abrir con" como si la persona lo hubiera instalado.
         try await orden("/usr/bin/ditto", [disco.appendingPathComponent("LibreOffice.app").path, app.path])
         try await orden("/usr/bin/hdiutil", ["detach", disco.path, "-force"])
         try? FileManager.default.removeItem(at: disco)

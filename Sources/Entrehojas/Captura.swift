@@ -68,13 +68,14 @@ enum Captura {
         if pedidas?.contains("gestos7") ?? false { await manos.firmarVarios() }
         if pedidas?.contains("gestos8") ?? false { await manos.llenarConLista() }
         if pedidas?.contains("previa") ?? false { await manos.verComoQueda((e["PREVIA"] ?? "").split(separator: ",").compactMap { Funcion(rawValue: String($0)) }) }
-        if pedidas?.contains("instalar") ?? false { await manos.instalarDocling() }
+        // INSTALAR y DESINSTALAR reciben los programas. Con SOLOAPP no se usan los que ya tenga el Mac.
+        let programas = { (n: String) in (e[n] ?? "").split(separator: ",").compactMap { Externo(rawValue: String($0)) } }
+        for x in programas("INSTALAR") { await manos.instalar(x) }
         if pedidas?.contains("ajustes") ?? false {
             let a = NSWindow(contentViewController: NSHostingController(rootView: Ajustes()))
             a.makeKeyAndOrderFront(nil)
             await foto(a, carpeta, "ajustes")
-            // Con Docling instalado por la app, lo desinstala.
-            if Externo.docling.esDeLaApp { await Manos(modelo: modelo, v: a, carpeta: carpeta).desinstalar() }
+            for x in programas("DESINSTALAR") { await Manos(modelo: modelo, v: a, carpeta: carpeta).desinstalar(x) }
         }
         if let escaneado = e["ESCANEADO"] { await manos.escanear(URL(fileURLWithPath: escaneado)) }
         modelo.destino = nil
@@ -272,36 +273,49 @@ private struct Manos {
         }
     }
 
-    /// Baja Docling de verdad, con el botón de la función, y convierte los archivos de la lista.
-    func instalarDocling() async {
-        await abrir(.pdfAMarkdown)
-        await foto("instalar-0")
-        await clic(1090, 154)
-        var n = 1
+    /// Baja un programa de verdad, con el botón de su función, y convierte los archivos de la lista.
+    func instalar(_ e: Externo) async {
+        let f = Funcion.allCases.first { $0.programa == e } ?? .resumir, n = e.rawValue
+        await abrir(f)
+        try? await Task.sleep(for: .seconds(1))
+        await foto("\(n)-1-falta")
+        // Dónde está el botón depende de cuántos archivos haya.
+        let donde = (ProcessInfo.processInfo.environment["BOTON"] ?? "1090,154").split(separator: ",").compactMap { Double($0) }
+        await clic(donde[0], donde[1])
+        var i = 0
         let inicio = Date()
-        while Programas.app.enCurso[.docling] != nil {
-            print(Int(Date().timeIntervalSince(inicio)), Programas.app.enCurso[.docling]!.texto(Date()))
-            if n < 40 { await foto("instalar-\(n)") }
-            n += 1
-            try? await Task.sleep(for: .seconds(5))
+        while let c = Programas.app.enCurso[e] {
+            let s = Int(Date().timeIntervalSince(inicio))
+            print(n, s, c.texto(Date()))
+            if i % 5 == 1 { await foto("\(n)-2-va-\(s)") }
+            i += 1
+            // El botón Cancelar queda donde estaba el de instalar.
+            if let x = ProcessInfo.processInfo.environment["CANCELAR"].flatMap(Int.init), s >= x { await clic(donde[0] - 25, donde[1]) }
+            try? await Task.sleep(for: .seconds(2))
         }
-        print("terminó en", Int(Date().timeIntervalSince(inicio)), Programas.app.fallas[.docling] ?? "sin fallas", Instalador.app.peso(.docling))
-        await foto("instalado")
-        guard Externo.docling.esDeLaApp else { return }
+        print(n, "terminó en", Int(Date().timeIntervalSince(inicio)), Programas.app.fallas[e] ?? "sin fallas", Instalador.app.peso(e), e.ruta?.path ?? "sin ruta")
+        try? await Task.sleep(for: .seconds(1))
+        await foto("\(n)-3-instalado")
+        guard e.esDeLaApp else { return }
         let antes = Date()
         await correr()
-        print("convirtió en", Int(Date().timeIntervalSince(antes)))
-        await foto("convertido")
+        print(n, "convirtió en", Int(Date().timeIntervalSince(antes)))
+        await foto("\(n)-4-resultado")
     }
 
-    func desinstalar() async {
-        await clic(650, 409)
-        await foto("ajustes-pregunta")
-        await clic(650, 409)
+    /// Lo quita con el botón de su renglón en Ajustes.
+    func desinstalar(_ e: Externo) async {
+        let y = 279 + 65 * Double(Externo.allCases.firstIndex(of: e)!)
+        await clic(650, y)
+        await foto("\(e.rawValue)-5-pregunta")
+        await clic(650, y)
         let inicio = Date()
-        while Externo.docling.esDeLaApp || FileManager.default.fileExists(atPath: URL.applicationSupportDirectory.appendingPathComponent("Entrehojas/programas/docling").path) { try? await Task.sleep(for: .milliseconds(200)) }
-        print("se quitó en", Date().timeIntervalSince(inicio))
-        await foto("ajustes-quitado")
+        while e.esDeLaApp || FileManager.default.fileExists(atPath: URL.applicationSupportDirectory.appendingPathComponent("Entrehojas/programas/\(e.rawValue)").path) {
+            guard Date().timeIntervalSince(inicio) < 60 else { return print(e.rawValue, "no se quitó") }
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+        print(e.rawValue, "se quitó en", Date().timeIntervalSince(inicio))
+        await foto("\(e.rawValue)-6-quitado")
     }
 
     /// La lista llega por LISTA, porque aquí no se puede usar la ventana para escoger archivos.

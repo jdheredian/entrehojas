@@ -37,8 +37,9 @@ public enum Externo: String, CaseIterable, Sendable {
     /// La ruta que la persona escogió en Ajustes, el que instaló la app o el primero que se encuentre en el equipo.
     public var ruta: URL? {
         #if DEBUG
-        // Para ver cómo queda la app sin ninguno instalado.
+        // Para ver cómo queda la app sin ninguno instalado, o solo con los que instaló ella.
         if ProcessInfo.processInfo.environment["SINPROGRAMAS"] != nil { return nil }
+        if ProcessInfo.processInfo.environment["SOLOAPP"] != nil { return Instalador.app.programa(self) }
         #endif
         return ([UserDefaults.standard.string(forKey: clave), Instalador.app.programa(self)?.path].compactMap { $0 } + lugares)
             .first { FileManager.default.isExecutableFile(atPath: $0) }.map { URL(fileURLWithPath: $0) }
