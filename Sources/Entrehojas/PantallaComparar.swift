@@ -10,7 +10,6 @@ struct PantallaComparar: View {
     @State private var c: Comparar.Comparacion?
     @State private var ir: (Int?, Int?) = (nil, nil)
     @State private var falla: String?
-    @State private var comparando = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -33,6 +32,8 @@ struct PantallaComparar: View {
                             LienzoPDF(documento: docs.1, marcas: marcas(c.agregado, .agregado), irA: ir.1)
                             lista(c).frame(width: 280)
                         }
+                    } else if falla == nil {
+                        Espera { tr("Comparando, \($0) s") }.id([antes, despues])
                     } else {
                         Color.clear
                     }
@@ -57,10 +58,12 @@ struct PantallaComparar: View {
         (c, docs, falla, ir) = (nil, nil, nil, (nil, nil))
         guard let antes, let despues, antes != despues else { return }
         do {
-            docs = (try Archivos.abrir(antes), try Archivos.abrir(despues))
-            c = try await Task.detached { try Comparar.comparar(antes, despues) }.valorCancelable()
-        } catch is CancellationError {
-        } catch { falla = error.localizedDescription }
+            async let a = abrirAparte(antes), b = abrirAparte(despues)
+            let d = try await (a, b)
+            let r = try await Task.detached { try Comparar.comparar(antes, despues) }.valorCancelable()
+            // Mientras se leían, la persona pudo escoger otros.
+            if !Task.isCancelled, (antes, despues) == (self.antes, self.despues) { (docs, c) = (d, r) }
+        } catch { if !Task.isCancelled { falla = error.localizedDescription } }
     }
 
     private func marcas(_ z: [Int: [CGRect]], _ clase: Marca.Clase) -> [Marca] {

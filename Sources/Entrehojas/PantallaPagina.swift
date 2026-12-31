@@ -38,7 +38,10 @@ struct PantallaPagina: View {
     let funcion: Funcion
     @Environment(Modelo.self) private var modelo
     @State private var url: URL?
+    /// Nulo mientras se lee.
     @State private var doc: PDFDocument?
+    /// El de antes, que se sigue viendo un momento mientras se lee otro, para que la página no parpadee.
+    @State private var anterior: PDFDocument?
     @State private var falla: String?
 
     // La zona para firmar o recortar
@@ -74,17 +77,20 @@ struct PantallaPagina: View {
                 .padding(24)
             } else {
                 HStack(spacing: 0) {
-                    if let doc {
-                        LienzoPDF(documento: firmado ?? doc, marcas: marcas, modo: modo, irA: irA, alMarcar: marcar, alTocar: tocar, alTrazar: trazar)
+                    if let hoja = firmado ?? doc ?? anterior {
+                        LienzoPDF(documento: hoja, marcas: doc == nil ? [] : marcas, modo: modo, irA: irA, alMarcar: marcar, alTocar: tocar, alTrazar: trazar)
+                            .allowsHitTesting(doc != nil)
+                    } else if let falla {
+                        Text(falla).foregroundStyle(Estilo.error).padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
-                        Text(falla ?? "").foregroundStyle(Estilo.error).padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
+                        Espera(leyendo: url).id(url)
                     }
                     Rectangle().fill(Estilo.linea).frame(width: 1)
                     ScrollView {
                         VStack(alignment: .leading, spacing: 16) {
                             Encabezado(titulo: funcion.nombre, texto: funcion.explicacion)
                             SelectorArchivo(url: $url, revisados: censura.enTodos ? censura.revisados : [])
-                            panel.disabled(doc == nil && !censura.enTodos)
+                            panel.disabled(doc == nil && anterior == nil && !censura.enTodos)
                         }
                         .textFieldStyle(.roundedBorder)
                         .padding(20)
@@ -99,7 +105,8 @@ struct PantallaPagina: View {
             if url == nil || !modelo.utiles.contains(url!) { url = modelo.utiles.first }
             if modelo.utiles.count < 2 { (alcance, censura.enTodos) = (alcance == .todosLosPdf ? .estePdf : alcance, false) }
         }
-        .onChange(of: url, initial: true) { abrir() }
+        .onChange(of: url, initial: true) { olvidar() }
+        .task(id: url) { await abrir() }
         .task(id: Firma(url: url, zona: zonas.first, rubrica: rubrica)) { await ponerFirma() }
     }
 
@@ -116,11 +123,24 @@ struct PantallaPagina: View {
         if !Task.isCancelled { firmado = datos.flatMap(PDFDocument.init(data:)) }
     }
 
-    private func abrir() {
-        (zonas, renglones, notaCampos, irA, falla, doc, lista, enLaUltima) = ([], [:], "", nil, nil, nil, nil, nil)
+    /// Borra lo que se había marcado en el archivo de antes.
+    private func olvidar() {
+        (zonas, renglones, notaCampos, irA, falla, firmado, lista, enLaUltima) = ([], [:], "", nil, nil, nil, nil, nil)
         (edicion.hechos, edicion.elegido, edicion.nota) = ([], nil, "")
-        guard let url else { return }
-        do { doc = try Archivos.abrir(url) } catch { falla = error.localizedDescription }
+        (anterior, doc) = (doc ?? anterior, nil)
+    }
+
+    private func abrir() async {
+        guard let url else { return anterior = nil }
+        let tarda = Task { if (try? await Task.sleep(for: .milliseconds(400))) != nil, self.url == url { anterior = nil } }
+        defer { tarda.cancel() }
+        do {
+            let d = try await abrirAparte(url)
+            // Mientras se leía, la persona pudo escoger otro.
+            if !Task.isCancelled, self.url == url { (doc, anterior) = (d, nil) }
+        } catch {
+            if !Task.isCancelled, self.url == url { (falla, anterior) = (error.localizedDescription, nil) }
+        }
     }
 
     private var modo: LienzoPDF.Modo {
@@ -174,7 +194,7 @@ struct PantallaPagina: View {
 
     @ViewBuilder private var panel: some View {
         switch funcion {
-        case .censurar: PanelCensurar(t: $censura, url: $url, doc: doc, urls: modelo.utiles) { irA = $0 }
+        case .censurar: PanelCensurar(t: $censura, url: $url, doc: doc ?? anterior, urls: modelo.utiles) { irA = $0 }
         case .recortar:
             let n = modelo.utiles.count
             Campo(nombre: tr("Qué se recorta"), ayuda: alcance == .estaPagina ? nil : tr("En las demás páginas se recorta la misma parte, según el tamaño de cada una.")) {
@@ -231,7 +251,7 @@ struct PantallaPagina: View {
         Campo(nombre: tr("Formulario sin campos"), ayuda: notaCampos.isEmpty ? tr("Busca los renglones, los cuadros vacíos y las casillas, y los convierte en campos.") : notaCampos) {
             Button("Detectar campos", action: detectarCampos).buttonStyle(BotonSimple())
         }
-        if let doc { LlenarLista(lista: $lista, doc: doc) }
+        if let d = doc ?? anterior { LlenarLista(lista: $lista, doc: d) }
         Toggle("Dejar los campos fijos al guardar", isOn: $aplanar)
         Text("Fijos quiere decir que lo escrito pasa a ser parte de la página y ya no se puede cambiar.").font(.letra(12)).foregroundStyle(Estilo.suave)
     }
@@ -294,12 +314,14 @@ struct PantallaPagina: View {
         }
         guard edicion.herramienta == .cambiar else { return }
         Task {
-            if renglones[pagina] == nil { renglones[pagina] = (try? await Task.detached { try EditarTexto.renglones(url, pagina: pagina) }.value) ?? [] }
+            let leidos = if let ya = renglones[pagina] { ya } else { (try? await Task.detached { try EditarTexto.renglones(url, pagina: pagina) }.value) ?? [] }
+            guard self.url == url else { return }
+            renglones[pagina] = leidos
             // El renglón más cercano al clic, para que no haya que apuntar con precisión.
-            let cerca = renglones[pagina]!.filter { $0.caja.insetBy(dx: -4, dy: -3).contains(p) }.min { abs($0.caja.midY - p.y) < abs($1.caja.midY - p.y) }
+            let cerca = leidos.filter { $0.caja.insetBy(dx: -4, dy: -3).contains(p) }.min { abs($0.caja.midY - p.y) < abs($1.caja.midY - p.y) }
             guard let r = cerca else {
                 edicion.elegido = nil
-                return edicion.nota = renglones[pagina]!.isEmpty ? tr("Esta página no tiene texto que se pueda editar. Puede ser un escaneado.") : ""
+                return edicion.nota = leidos.isEmpty ? tr("Esta página no tiene texto que se pueda editar. Puede ser un escaneado.") : ""
             }
             edicion.escrito = edicion.cambios.first { $0.pagina == pagina && $0.renglon.id == r.id }?.nuevo ?? r.texto
             (edicion.elegido, edicion.nota) = ((pagina, r), "")
@@ -311,6 +333,7 @@ struct PantallaPagina: View {
         guard let url, let doc else { return }
         Task {
             let h = (try? await Task.detached { try Formularios.detectar(url) }.value) ?? []
+            guard self.url == url else { return }
             let puestos = Formularios.campos(doc)
             var n = 0
             for x in h where !puestos.contains(where: { $0.page == doc.page(at: x.pagina) && $0.bounds.intersects(x.zona) }) {
@@ -329,9 +352,11 @@ struct PantallaPagina: View {
         Task {
             do {
                 let (datos, avisos) = try await Task.detached { try EditarTexto.editar(url, c, a, f) }.value
+                guard self.url == url else { return }
                 doc = PDFDocument(data: datos)
                 edicion.nota = avisos.joined(separator: " ")
             } catch {
+                guard self.url == url else { return }
                 edicion.nota = error.localizedDescription
                 if !edicion.hechos.isEmpty { edicion.hechos.removeLast() }
             }

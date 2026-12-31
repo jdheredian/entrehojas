@@ -21,6 +21,25 @@ import Testing
         })
     }
 
+    /// Así se abre Ollama. Se cierra al cortar el tubo, que es lo que pasa cuando la app termina, aunque se cierre a la fuerza.
+    @Test func loQueAbreLaAppSeCierraConElla() async throws {
+        let t = try Taller(), anota = t.carpeta.appendingPathComponent("numero (1).txt")
+        let u = try t.escribir("programa \"raro\".sh", Data("#!/bin/sh\necho $$ $1 $PRUEBA > \"$2\"\nexec sleep 60\n".utf8))
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: u.path)
+        let tubo = try Externo.mientrasViva(u, ["serve", anota.path], entorno: ["PRUEBA": "sí"])
+        func esperar(_ pasa: () -> Bool) async throws -> Bool {
+            for _ in 0..<100 where !pasa() { try await Task.sleep(for: .milliseconds(50)) }
+            return pasa()
+        }
+        let texto = { (try? String(contentsOf: anota, encoding: .utf8)) ?? "" }
+        #expect(try await esperar { texto().hasSuffix("serve sí\n") })
+        let pid = try #require(Int32(texto().prefix { $0.isNumber }))
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(kill(pid, 0) == 0, "Tiene que seguir abierto mientras la app lo esté")
+        try tubo.close()
+        #expect(try await esperar { kill(pid, 0) != 0 }, "Tiene que cerrarse con la app")
+    }
+
     @Test func instalarYQuitar() async throws {
         let t = try Taller(), fm = FileManager.default, i = Instalador(base: t.carpeta.appendingPathComponent("Programas de (prueba)"))
         // El programa queda corriendo si no recibe --version, como Ollama.

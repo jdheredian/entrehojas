@@ -6,8 +6,9 @@
  * con columnas muy juntas, como las 10 pt de LaTeX, una tabla de la columna
  * izquierda se quedaba con el texto que tenía al lado en la derecha. Aquí se
  * busca la franja vertical en blanco que separa las columnas. Solo cuenta si a
- * cada lado hay texto corrido, es decir renglones que llenan su columna, porque
- * las columnas de una tabla casi nunca lo hacen.
+ * cada lado hay texto corrido, es decir renglones que llenan su columna. Las
+ * celdas de una tabla son cortas, aunque entre todas ocupen el ancho de la
+ * página, así que un renglón partido en tramos cortos no cuenta como lleno.
  */
 import type { Interval, Rect } from '../geometry'
 import { maxOf, median, minOf } from '../geometry'
@@ -24,6 +25,10 @@ const MIN_COLUMN_SHARE = 0.2
 const FULL_LINE_RATIO = 0.8
 /** …y en cada columna lo está al menos esta parte de los renglones */
 const FULL_LINES_SHARE = 0.35
+/** de los llenos, los que son texto corrido y no la fila de una tabla que cabe en la columna… */
+const MIN_PROSE_LINES = 2
+/** …donde un hueco mayor, en tamaños de letra, separa celdas y no palabras */
+const MAX_WORD_GAP_EMS = 1.5
 /** dos franjas van en la misma zona si coinciden en esta parte de su alto */
 const SAME_ZONE_OVERLAP = 0.8
 
@@ -55,27 +60,37 @@ function freeRuns(ink: Array<[number, number]>, bottom: number, top: number, min
   return runs
 }
 
-/** los renglones de una columna como intervalos horizontales */
-function lineSpans(chars: readonly PdfChar[], em: number): Interval[] {
-  const lines: Array<{ y: number; lo: number; hi: number }> = []
-  for (const c of [...chars].sort((a, b) => b.originY - a.originY)) {
-    const last = lines[lines.length - 1]
-    if (last && last.y - c.originY < 0.5 * em) {
-      last.lo = Math.min(last.lo, c.box.x0)
-      last.hi = Math.max(last.hi, c.box.x1)
-    } else lines.push({ y: c.originY, lo: c.box.x0, hi: c.box.x1 })
+/**
+ * Cuánto de un renglón es texto corrido: los tramos sin huecos, siempre que cada
+ * uno alcance a ser una columna. Al otro lado de una franja puede haber todavía
+ * dos columnas, y por eso se suman, pero las celdas de una fila son cortas.
+ */
+function textLength(line: PdfChar[], minStretch: number, maxGap: number): number {
+  line.sort((a, b) => a.box.x0 - b.box.x0)
+  const stretches: Interval[] = []
+  for (const { box } of line) {
+    const last = stretches[stretches.length - 1]
+    if (last && box.x0 - last.hi <= maxGap) last.hi = Math.max(last.hi, box.x1)
+    else stretches.push({ lo: box.x0, hi: box.x1 })
   }
-  return lines
+  return stretches.reduce((sum, s) => sum + (s.hi - s.lo >= minStretch ? s.hi - s.lo : 0), 0)
 }
 
-/** true si las letras forman una columna de texto corrido */
-function isProseColumn(chars: readonly PdfChar[], pageWidth: number, em: number): boolean {
+/** true si las letras forman una o más columnas de texto corrido */
+function isRunningText(chars: readonly PdfChar[], minWidth: number, em: number): boolean {
   if (chars.length === 0) return false
   const width = maxOf(chars.map((c) => c.box.x1)) - minOf(chars.map((c) => c.box.x0))
-  if (width < MIN_COLUMN_SHARE * pageWidth) return false
-  const lines = lineSpans(chars, em)
-  const full = lines.filter((l) => l.hi - l.lo >= FULL_LINE_RATIO * width).length
-  return lines.length >= MIN_LINES && full >= FULL_LINES_SHARE * lines.length
+  if (width < minWidth) return false
+  const lines: PdfChar[][] = []
+  for (const c of [...chars].sort((a, b) => b.originY - a.originY)) {
+    const last = lines[lines.length - 1]
+    if (last && last[0]!.originY - c.originY < 0.5 * em) last.push(c)
+    else lines.push([c])
+  }
+  const enough = FULL_LINE_RATIO * width
+  const full = lines.filter((l) => maxOf(l.map((c) => c.box.x1)) - minOf(l.map((c) => c.box.x0)) >= enough)
+  const prose = full.filter((l) => textLength(l, FULL_LINE_RATIO * minWidth, MAX_WORD_GAP_EMS * em) >= enough)
+  return lines.length >= MIN_LINES && full.length >= FULL_LINES_SHARE * lines.length && prose.length >= MIN_PROSE_LINES
 }
 
 /**
@@ -127,6 +142,7 @@ export function detectColumnZones(
     open = next
   })
 
+  const minWidth = MIN_COLUMN_SHARE * (right - left)
   const zones: ColumnZone[] = []
   for (const c of channels.sort((a, b) => heightOf(b) - heightOf(a))) {
     if (c.hi - c.lo < MIN_GAP_EMS * em) continue
@@ -135,7 +151,7 @@ export function detectColumnZones(
     if (clash.length > 1 || (clash.length === 1 && overlap(zone, c) < SAME_ZONE_OVERLAP * heightOf(zone))) continue
     const trial = { y0: Math.max(zone.y0, c.y0), y1: Math.min(zone.y1, c.y1), gutters: [...zone.gutters, { lo: c.lo, hi: c.hi }] }
     trial.gutters.sort((a, b) => a.lo - b.lo)
-    if (!splitByZone(ink, trial).every((col) => isProseColumn(col, right - left, em))) continue
+    if (!splitByZone(ink, trial).every((col) => isRunningText(col, minWidth, em))) continue
     if (clash.length === 0) zones.push(trial)
     else Object.assign(zone, trial)
   }

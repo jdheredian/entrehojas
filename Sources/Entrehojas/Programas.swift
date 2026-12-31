@@ -51,9 +51,7 @@ final class Programas {
         correr(e) { avisar in
             try await Instalador.app.instalar(e, avisar)
             // Ollama no sirve sin un modelo, así que se baja de una vez.
-            guard e == .ollama else { return }
-            try await Resumir.abrirOllama()
-            try await Resumir.bajarModelo(avisar)
+            if e == .ollama { try await Resumir.bajarModelo(avisar) }
         }
     }
 

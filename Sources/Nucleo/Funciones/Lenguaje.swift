@@ -2,6 +2,7 @@ import CoreText
 import Foundation
 import FoundationModels
 import PDFKit
+import Synchronization
 import Translation
 
 public enum Traducir {
@@ -133,6 +134,9 @@ public enum Resumir {
 
         public var listo: Bool { if case .listo = self { true } else { false } }
 
+        /// Si se puede resumir con él. A Ollama puede faltarle abrirlo, y eso lo hace la app.
+        public var sirve: Bool { listo || self == .ollamaCerrado }
+
         public var texto: String {
             switch self {
             case .listo(let nombre): tr("Listo para usar: \(nombre).")
@@ -140,7 +144,7 @@ public enum Resumir {
             case .appleBajando: tr("macOS todavía está bajando el modelo. Vuelve a intentar en unos minutos.")
             case .sinApple: tr("Este Mac no tiene Apple Intelligence. Pide macOS 26 y un chip M1 o posterior.")
             case .ollamaSinInstalar: tr("No está instalado.")
-            case .ollamaCerrado: tr("Está instalado, pero cerrado.")
+            case .ollamaCerrado: tr("Está cerrado. La app lo abre al resumir y lo cierra al salir.")
             case .ollamaSinModelos: tr("Está abierto, pero sin modelos.")
             }
         }
@@ -164,26 +168,40 @@ public enum Resumir {
     /// El que se usa si la persona no ha escogido.
     public static func sugerido() async -> Modelo {
         if await estado(.apple).listo { return .apple }
-        return await estado(.ollama).listo ? .ollama : .apple
+        return await estado(.ollama).sirve ? .ollama : .apple
     }
 
-    /// Abre Ollama en este equipo y espera a que responda.
+    /// Deja el modelo listo para resumir, abriendo Ollama si está cerrado, y dice cómo quedó.
+    public static func preparar(_ m: Modelo) async throws -> Estado {
+        let como = await estado(m)
+        guard como == .ollamaCerrado else { return como }
+        try await abrirOllama()
+        return await estado(m)
+    }
+
+    /// El tubo que mantiene abierto el Ollama que abrió la app.
+    private static let abierto = Mutex<FileHandle?>(nil)
+
+    /// Abre Ollama en este equipo, si está cerrado, y espera a que responda. Se cierra solo al salir de la app.
     public static func abrirOllama() async throws {
+        if await modelosDeOllama() != nil { return }
         guard let programa = Externo.ollama.ruta else { throw ErrorPDF(texto: Estado.ollamaSinInstalar.texto) }
-        let p = Process()
-        p.executableURL = programa
-        p.arguments = ["serve"]
-        // Solo atiende a este equipo, y no hereda la salida de la app.
+        // Solo atiende a este equipo.
         var entorno = ["OLLAMA_HOST": "127.0.0.1:\(puerto)", "OLLAMA_NO_CLOUD": "1"]
         // El que instala la app guarda sus modelos en la misma carpeta, para que al desinstalarlo se vaya todo.
         if Externo.ollama.esDeLaApp { entorno["HOME"] = Instalador.app.carpeta(.ollama).path }
-        p.environment = ProcessInfo.processInfo.environment.merging(entorno) { $1 }
-        (p.standardOutput, p.standardError) = (FileHandle.nullDevice, FileHandle.nullDevice)
-        do { try p.run() } catch { throw ErrorPDF("No se pudo abrir Ollama. \(error.localizedDescription)") }
+        let tubo: FileHandle
+        do { tubo = try Externo.mientrasViva(programa, ["serve"], entorno: entorno) } catch { throw ErrorPDF("No se pudo abrir Ollama. \(error.localizedDescription)") }
+        // Si había otro sin responder, se cierra.
+        abierto.withLock { antes in
+            try? antes?.close()
+            antes = tubo
+        }
         for _ in 0..<40 {
             if await modelosDeOllama() != nil { return }
             try await Task.sleep(for: .milliseconds(250))
         }
+        try? tubo.close()
         throw ErrorPDF("Ollama no respondió.")
     }
 
@@ -211,9 +229,10 @@ public enum Resumir {
     /// El modelo que se ofrece a quien no tiene ninguno.
     public static let modeloSugerido = (nombre: "qwen2.5:7b", bytes: Int64(4_700_000_000))
 
-    /// Baja el modelo sugerido con Ollama, que tiene que estar abierto.
+    /// Baja el modelo sugerido con Ollama, y lo abre si está cerrado.
     public static func bajarModelo(_ avisar: Instalador.Avisar) async throws {
         struct Linea: Decodable { let status: String?, error: String?, total: Int64?, completed: Int64?, digest: String? }
+        try await abrirOllama()
         var r = URLRequest(url: servidor.appendingPathComponent("api/pull"))
         r.httpMethod = "POST"
         r.timeoutInterval = 600
@@ -307,7 +326,7 @@ public enum Resumir {
         }
         let elegido: Modelo
         if let m = o.modelo { elegido = m } else { elegido = await sugerido() }
-        let como = await estado(elegido)
+        let como = try await preparar(elegido)
         guard case .listo(let nombre) = como else { throw ErrorPDF(texto: "\(elegido == .apple ? "Apple Intelligence" : "Ollama"). \(como.texto)") }
         let modelo = elegido == .ollama ? await modelosDeOllama()?.first : nil, p = Pedidos(o.idiomaResumen)
         // El modelo de Apple recibe unas 4.000 palabras cortas a la vez, así que un documento largo se resume por partes.

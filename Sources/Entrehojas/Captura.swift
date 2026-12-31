@@ -68,6 +68,7 @@ enum Captura {
         if pedidas?.contains("gestos7") ?? false { await manos.firmarVarios() }
         if pedidas?.contains("gestos8") ?? false { await manos.llenarConLista() }
         if let x = e["BUSCAR"] { await manos.censurarBuscando(x) }
+        if pedidas?.contains("lento") ?? false { await manos.abrirLento() }
         if pedidas?.contains("previa") ?? false { await manos.verComoQueda((e["PREVIA"] ?? "").split(separator: ",").compactMap { Funcion(rawValue: String($0)) }) }
         // INSTALAR y DESINSTALAR reciben los programas. Con SOLOAPP no se usan los que ya tenga el Mac.
         let programas = { (n: String) in (e[n] ?? "").split(separator: ",").compactMap { Externo(rawValue: String($0)) } }
@@ -103,6 +104,27 @@ enum Captura {
         typealias Foto = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
         guard let f = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
         return unsafeBitCast(f, to: Foto.self)(.null, 1 << 3, UInt32(v.windowNumber), 1 << 0 | 1 << 4)?.takeRetainedValue()
+    }
+}
+
+/// Mide cuánto tarda la ventana en responder. Le pregunta desde otro hilo cada 20 milésimas de segundo.
+private final class Pulso: @unchecked Sendable {
+    private var peor = 0.0, sigue = true
+
+    init() {
+        Thread.detachNewThread { [self] in
+            while sigue {
+                let t = Date()
+                DispatchQueue.main.sync {}
+                peor = max(peor, Date().timeIntervalSince(t))
+                Thread.sleep(forTimeInterval: 0.02)
+            }
+        }
+    }
+
+    func parar() -> Int {
+        sigue = false
+        return Int(peor * 1000)
     }
 }
 
@@ -271,6 +293,19 @@ private struct Manos {
         await foto("gesto-buscar-texto-1")
         await correr()
         await foto("gesto-buscar-texto-2")
+    }
+
+    /// Abre archivos que se demoran en leer, como los de iCloud, y dice cuánto dejó de responder la ventana.
+    func abrirLento() async {
+        for f in [Funcion.editarTexto, .firmar, .organizar, .comparar] {
+            let p = Pulso()
+            modelo.seccion = .funcion(f)
+            try? await Task.sleep(for: .milliseconds(2600))
+            await foto("lento-\(f.rawValue)-1")
+            try? await Task.sleep(for: .seconds(f == .comparar ? 12 : 3))
+            print(f.rawValue, "la ventana dejó de responder como máximo", p.parar(), "ms")
+            await foto("lento-\(f.rawValue)-2")
+        }
     }
 
     func firmarVarios() async {

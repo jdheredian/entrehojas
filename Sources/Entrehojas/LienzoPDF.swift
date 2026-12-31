@@ -3,6 +3,30 @@ import Nucleo
 import PDFKit
 import SwiftUI
 
+/// Abre un PDF para mostrarlo. Se lee aparte porque uno que está en iCloud puede tardar en bajar, y mientras tanto la ventana
+/// tiene que responder.
+@MainActor func abrirAparte(_ url: URL) async throws -> PDFDocument {
+    let datos = try await Task.detached { try Archivos.leer(url) }.value
+    return try Archivos.documento(datos, de: url)
+}
+
+/// Lo que va en el sitio de la página mientras se lee. Menos de un segundo no dice nada, y después cuenta los segundos.
+struct Espera: View {
+    let texto: (Int) -> String
+    @State private var inicio = Date()
+
+    var body: some View {
+        TimelineView(.periodic(from: inicio, by: 1)) { c in
+            let s = Int(c.date.timeIntervalSince(inicio))
+            Text(s >= 1 ? texto(s) : "").monospacedDigit().foregroundStyle(Estilo.suave).padding(24)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    init(_ texto: @escaping (Int) -> String) { self.texto = texto }
+    init(leyendo url: URL?) { self.init { tr("Leyendo \(url?.lastPathComponent ?? ""), \($0) s") } }
+}
+
 /// Una zona marcada sobre una página, en sus coordenadas internas.
 struct Marca: Equatable {
     enum Clase { case censura, censuraDeTexto, zona, fuera, renglon, quitado, agregado }

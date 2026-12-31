@@ -28,7 +28,7 @@ struct PantallaPaginas: View {
                         SelectorArchivo(url: $url)
                         Spacer()
                         Button("Extraer a un PDF aparte", action: extraer).buttonStyle(BotonSimple()).disabled(elegidas.isEmpty)
-                        Text(elegidas.isEmpty ? (orden.count == 1 ? "1 página" : "\(orden.count) páginas") : "\(elegidas.count) de \(orden.count) escogidas").monospacedDigit().foregroundStyle(Estilo.suave)
+                        Text(doc == nil ? "" : elegidas.isEmpty ? (orden.count == 1 ? "1 página" : "\(orden.count) páginas") : "\(elegidas.count) de \(orden.count) escogidas").monospacedDigit().foregroundStyle(Estilo.suave)
                     }
                     HStack(spacing: 8) {
                         Button("Escoger todas") { elegidas = Set(orden.map(\.id)) }.keyboardShortcut("a")
@@ -51,7 +51,8 @@ struct PantallaPaginas: View {
             }
         }
         .onChange(of: modelo.utiles, initial: true) { if url == nil || !modelo.utiles.contains(url!) { url = modelo.utiles.first } }
-        .onChange(of: url, initial: true) { abrir() }
+        .onChange(of: url, initial: true) { (orden, anteriores, elegidas, falla, doc) = ([], [], [], nil, nil) }
+        .task(id: url) { await abrir() }
     }
 
     private var cuadricula: some View {
@@ -75,6 +76,7 @@ struct PantallaPaginas: View {
             .padding(12)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay { if doc == nil, falla == nil { Espera(leyendo: url).id(url) } }
         .focusable(interactions: .edit)
         .focused($enPaginas)
         .focusEffectDisabled()
@@ -86,13 +88,13 @@ struct PantallaPaginas: View {
         .overlay(RoundedRectangle(cornerRadius: Estilo.radio).stroke(Estilo.linea))
     }
 
-    private func abrir() {
-        (orden, anteriores, elegidas, falla, doc) = ([], [], [], nil, nil)
+    private func abrir() async {
         guard let url else { return }
         do {
-            doc = try Archivos.abrir(url)
-            orden = (0..<doc!.pageCount).map { PaginaPuesta(indice: $0) }
-        } catch { falla = error.localizedDescription }
+            let d = try await abrirAparte(url)
+            // Mientras se leía, la persona pudo escoger otro.
+            if !Task.isCancelled, self.url == url { (doc, orden) = (d, (0..<d.pageCount).map { PaginaPuesta(indice: $0) }) }
+        } catch { if !Task.isCancelled, self.url == url { falla = error.localizedDescription } }
     }
 
     /// Un clic escoge o suelta una página. Con mayúsculas escoge todas las que hay en medio.

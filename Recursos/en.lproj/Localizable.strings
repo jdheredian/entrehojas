@@ -351,14 +351,12 @@
 /* Resumir */
 "Modelo" = "Model";
 "Activar en Ajustes del Sistema…" = "Turn On in System Settings…";
-"Abriendo Ollama" = "Opening Ollama";
-"Abrir Ollama" = "Open Ollama";
 "Escribir el resumen en" = "Write the summary in";
 "Listo para usar: %@." = "Ready to use: %@.";
 "Está apagado. Al activarlo, macOS baja su modelo una vez y después resume sin internet." = "It is off. When you turn it on, macOS downloads its model once and then summarizes without internet.";
 "macOS todavía está bajando el modelo. Vuelve a intentar en unos minutos." = "macOS is still downloading the model. Try again in a few minutes.";
 "Este Mac no tiene Apple Intelligence. Pide macOS 26 y un chip M1 o posterior." = "This Mac does not have Apple Intelligence. It requires macOS 26 and an M1 chip or later.";
-"Está instalado, pero cerrado." = "It is installed, but closed.";
+"Está cerrado. La app lo abre al resumir y lo cierra al salir." = "It is closed. The app opens it to summarize and closes it when you quit.";
 "Ollama no respondió." = "Ollama did not respond.";
 "No se pudo abrir Ollama. %@" = "Could not open Ollama. %@";
 "Lo escribió un modelo en este equipo (%@). Revisa las cifras contra el PDF." = "Written by a model on this Mac (%@). Check the numbers against the PDF.";
@@ -696,3 +694,5 @@
 "Resumir usa un modelo que corre en este Mac. Escoge uno y actívalo aquí." = "Summarize uses a model that runs on this Mac. Choose one and turn it on here.";
 "Ya puedes usar %@." = "You can now use %@.";
 "en %@" = "in %@";
+"Leyendo %@, %lld s" = "Reading %1$@, %2$lld s";
+"Comparando, %lld s" = "Comparing, %lld s";

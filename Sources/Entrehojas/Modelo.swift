@@ -11,6 +11,9 @@ enum Seccion: Hashable {
     case flujos
 }
 
+/// No hay ningún modelo con qué resumir.
+private struct FaltaModelo: Error {}
+
 /// Un trabajo en curso y cómo terminó.
 @MainActor @Observable
 final class Trabajo {
@@ -54,6 +57,8 @@ final class Trabajo {
                 r = .bien(try await Task.detached { try await accion(progreso) }.valorCancelable())
             } catch is CancellationError {
                 r = .cancelado
+            } catch is FaltaModelo {
+                r = .faltaModelo
             } catch {
                 r = .mal(error.localizedDescription)
             }
@@ -190,11 +195,13 @@ final class Modelo {
     func correr(_ f: Funcion) {
         if let e = Programas.app.falta(f) { return trabajo.terminar(.falta(f, e)) }
         let (urls, o, d) = (utiles, opciones, destino)
-        guard f == .resumir else { return trabajo.correr { try await Ejecutor.correr(f, urls, o, en: d, $0) } }
-        Task {
-            let m = if let m = o.modelo { m } else { await Resumir.sugerido() }
-            guard await Resumir.estado(m).listo else { return trabajo.terminar(.faltaModelo) }
-            trabajo.correr { try await Ejecutor.correr(f, urls, o, en: d, $0) }
+        trabajo.correr {
+            if f == .resumir {
+                // Abre Ollama si estaba cerrado, y puede que no tenga ningún modelo.
+                let m = if let m = o.modelo { m } else { await Resumir.sugerido() }
+                guard try await Resumir.preparar(m).listo else { throw FaltaModelo() }
+            }
+            return try await Ejecutor.correr(f, urls, o, en: d, $0)
         }
     }
 }

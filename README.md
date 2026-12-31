@@ -55,14 +55,14 @@ La app funciona sin instalar nada más. Estas funciones usan un programa que no 
 | PDF a Markdown | Docling | Cerca de 1 GB, con sus modelos |
 | Resumir, si no se usa Apple Intelligence | Ollama | 4,9 GB, con su modelo |
 
-Cada programa queda en su propia carpeta dentro de `~/Library/Application Support/Entrehojas/programas`, y desinstalarlo es borrar esa carpeta. La app comprueba que cada archivo llegue igual a como lo publicaron. Si el programa ya está en el Mac, la app usa ese y nunca lo quita.
+Cada programa queda en su propia carpeta dentro de `~/Library/Application Support/Entrehojas/programas`, y desinstalarlo es borrar esa carpeta. La app comprueba que cada archivo llegue igual a como lo publicaron. Si el programa ya está en el Mac, la app usa ese y nunca lo quita. Para resumir con Ollama no hay que abrirlo antes. La app lo abre y lo cierra al salir, y si ya estaba abierto lo deja abierto.
 
-También se pueden instalar a mano en la Terminal, con [Homebrew](https://brew.sh).
+También se pueden instalar a mano en la Terminal, con [Homebrew](https://brew.sh). El modelo de Ollama lo baja la app con un botón la primera vez que se resume.
 
 ```bash
 brew install --cask libreoffice
 brew install ghostscript
-brew install ollama && ollama pull qwen2.5:7b
+brew install ollama
 pip install docling ocrmac && docling-tools models download
 ```
 
@@ -75,7 +75,7 @@ La app nunca escribe sobre el archivo original. Cada resultado es un archivo nue
 ## Límites conocidos
 
 - Una conversión a Word, Excel o PowerPoint se parece al original, pero no queda idéntica. Las cifras de un documento importante se revisan contra el PDF.
-- Las fórmulas en su propio renglón quedan como imagen en Word y PowerPoint. Las que van dentro de un párrafo pueden perder símbolos, y una tabla con dos bloques lado a lado puede juntar columnas.
+- Las fórmulas en su propio renglón quedan como imagen en Word y PowerPoint. Las que van dentro de un párrafo pueden perder símbolos, y una tabla con dos bloques lado a lado puede juntar columnas. En una tabla sin líneas entre las filas, cada renglón de una celda puede quedar como una fila aparte.
 - Pasar de Word, Excel o PowerPoint a PDF usa las letras instaladas en el Mac. Si el documento pide otra, sale en Helvetica Neue y el texto puede correrse. Una hoja de Excel más ancha que la página se reduce para que quepa, así que con muchas columnas la letra queda pequeña. Se puede apagar, y entonces sale partida en varias páginas, como al imprimirla. Un Word con cambios sin aceptar sale con ellos a la vista, también el texto borrado, y la app lo avisa.
 - La búsqueda de datos personales para censurar puede dejar pasar alguno. Lo que se marca sí se borra del archivo.
 - La firma con certificado no incluye un sello de tiempo, porque ese sello lo da un servicio en internet.
@@ -159,7 +159,7 @@ You need a Mac with an M1 chip or later and macOS 26.
 2. Move Entrehojas to Applications and open it. macOS blocks it the first time, because the app does not have Apple's paid signature.
 3. Open System Settings, go to Privacy & Security, scroll down to the notice about Entrehojas and choose Open Anyway.
 
-Some tools need a program that is not included. Office to PDF uses LibreOffice, PDF/A uses Ghostscript, PDF to Markdown uses Docling, and summaries can use Ollama instead of Apple Intelligence. When a tool needs one, the app tells you which one and how big the download is, from 76 MB for Ghostscript to 4.9 GB for Ollama with its model. The app installs and uninstalls each one with a button, and that is the only time it connects to the internet. If you already have the program, the app uses yours and never removes it.
+Some tools need a program that is not included. Office to PDF uses LibreOffice, PDF/A uses Ghostscript, PDF to Markdown uses Docling, and summaries can use Ollama instead of Apple Intelligence. When a tool needs one, the app tells you which one and how big the download is, from 76 MB for Ghostscript to 4.9 GB for Ollama with its model. The app installs and uninstalls each one with a button, and that is the only time it connects to the internet. If you already have the program, the app uses yours and never removes it. You don't need to open Ollama before summarizing. The app opens it and closes it when you quit, and if it was already open, it stays open.
 
 ### Build
 

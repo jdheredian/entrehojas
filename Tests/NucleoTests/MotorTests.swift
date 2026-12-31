@@ -90,6 +90,28 @@ import Testing
         ]])
     }
 
+    /// Una matriz con frases en las celdas ocupa todo el ancho, como dos columnas de texto, pero es una sola tabla.
+    @Test func tablaAnchaConFrases() async throws {
+        let t = try Taller("ancha")
+        let titulos = ["Actividad", "Riesgo", "Causa", "Medida", "Responsable", "Fecha"]
+        let celdas = [
+            [["Encuesta a los", "hogares de la", "zona rural"], ["Los hogares no", "abren la puerta", "a la persona"], ["Desconfianza por", "robos recientes", "en las veredas"], ["Avisar antes con", "la junta de", "acción comunal"], ["Coordinación de", "campo con apoyo", "de la alcaldía"], ["Antes del inicio", "del trabajo de", "campo, en enero"]],
+            [["Digitación de los", "formularios en", "la base"], ["Errores al pasar", "las respuestas", "al computador"], ["Formularios con", "letra que no se", "entiende bien"], ["Digitar dos veces", "el diez por", "ciento"], ["Equipo de datos y", "dos personas de", "apoyo"], ["Cada viernes", "durante los dos", "meses de campo"]],
+            [["Entrevistas con", "funcionarios de", "las entidades"], ["Las personas", "citadas cambian", "la fecha"], ["Agendas llenas al", "cierre del año", "fiscal"], ["Pedir las citas", "con un mes de", "anticipación"], ["Dirección del", "proyecto y", "asistente"], ["Primera quincena", "de febrero, sin", "los festivos"]],
+        ]
+        let pdf = try t.pdf("matriz.pdf", [{ c in
+            for (k, s) in titulos.enumerated() { Taller.texto(s, 60 + 82 * Double(k), 700, 8)(c) }
+            for (f, fila) in celdas.enumerated() {
+                for (k, celda) in fila.enumerated() {
+                    for (r, s) in celda.enumerated() { Taller.texto(s, 60 + 82 * Double(k), 684 - 41 * Double(f) - 11 * Double(r), 8)(c) }
+                }
+            }
+        }])
+        let salen = try await tablas(convertida(pdf, .pdfAWord, t))
+        #expect(salen.count == 1 && salen[0].allSatisfy { $0.count == 6 }, "\(salen.map { "\($0.count) x \($0.first?.count ?? 0)" })")
+        #expect(salen.first?.first == titulos)
+    }
+
     @Test func parrafosListasYGuiones() async throws {
         let t = try Taller("parrafos")
         let columnas = try await parte(convertida(Self.muestra("dos_columnas"), .pdfAWord, t), "word/document.xml")

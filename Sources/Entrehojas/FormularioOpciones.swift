@@ -422,17 +422,18 @@ struct SelectorIdioma: View {
 /// Con qué modelo se resume. Si el escogido no está activo, dice qué falta y trae el botón para activarlo.
 struct ModeloResumen: View {
     @Binding var o: Opciones
+    @Environment(Modelo.self) private var modelo
     @State private var sugerido = Resumir.Modelo.apple
     @State private var estado: Resumir.Estado?
-    @State private var abriendo = false
-    @State private var falla: String?
 
     private var elegido: Resumir.Modelo { o.modelo ?? sugerido }
+    /// Mientras se instala, Ollama ya puede estar en su carpeta sin que se pueda usar.
+    private var falta: Bool { estado.map { !$0.sirve || $0 == .ollamaCerrado && Programas.app.enCurso[.ollama] != nil } ?? false }
 
     var body: some View {
-        if let estado, !estado.listo { Text("Esta función todavía no sirve en este Mac").font(.letra(13, .semibold)) }
+        if falta { Text("Esta función todavía no sirve en este Mac").font(.letra(13, .semibold)) }
         // Si falta instalarlo, eso ya lo dice el botón.
-        Campo(nombre: tr("Modelo"), ayuda: falla ?? ([.ollamaSinInstalar, .ollamaSinModelos].contains(estado) ? nil : estado?.texto)) {
+        Campo(nombre: tr("Modelo"), ayuda: falta && elegido == .ollama ? nil : estado?.texto) {
             Picker("", selection: Binding { elegido } set: { o.modelo = $0 }) {
                 Text("Apple Intelligence").tag(Resumir.Modelo.apple)
                 Text("Ollama").tag(Resumir.Modelo.ollama)
@@ -447,14 +448,14 @@ struct ModeloResumen: View {
             .buttonStyle(BotonSimple())
         case .ollamaSinInstalar: InstalarPrograma(e: .ollama)
         case .ollamaSinModelos: InstalarPrograma(e: .ollama, soloModelo: true)
-        case .ollamaCerrado where Programas.app.enCurso[.ollama] != nil: InstalarPrograma(e: .ollama)
-        case .ollamaCerrado:
-            Button(abriendo ? "Abriendo Ollama" : "Abrir Ollama") { abrir() }.buttonStyle(BotonSimple()).disabled(abriendo)
+        case .ollamaCerrado where falta: InstalarPrograma(e: .ollama)
         default: EmptyView()
         }
         Campo(nombre: tr("Escribir el resumen en")) { SelectorIdioma(idioma: $o.idiomaResumen) }
             .task(id: elegido) { await revisar() }
             .onChange(of: Programas.app.enCurso[.ollama] == nil) { Task { await revisar() } }
+            // Al resumir se abre Ollama.
+            .onChange(of: modelo.trabajo.corriendo) { Task { await revisar() } }
             // Al volver de Ajustes del Sistema o de la Terminal puede haber cambiado.
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in Task { await revisar() } }
     }
@@ -462,14 +463,5 @@ struct ModeloResumen: View {
     private func revisar() async {
         sugerido = await Resumir.sugerido()
         estado = await Resumir.estado(elegido)
-    }
-
-    private func abrir() {
-        (abriendo, falla) = (true, nil)
-        Task {
-            do { try await Resumir.abrirOllama() } catch { falla = error.localizedDescription }
-            abriendo = false
-            await revisar()
-        }
     }
 }

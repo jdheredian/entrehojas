@@ -57,6 +57,18 @@ public enum Externo: String, CaseIterable, Sendable {
         return ruta
     }
 
+    /// Abre un programa que se queda corriendo y se cierra con la app, también si la app se cae o se cierra a la fuerza.
+    /// Quien lo abre es un intérprete de comandos que espera a que se corte el tubo que lo une con la app, y entonces lo cierra.
+    static func mientrasViva(_ programa: URL, _ argumentos: [String], entorno: [String: String] = [:]) throws -> FileHandle {
+        let p = Process(), tubo = Pipe()
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = ["-c", "\"$0\" \"$@\" & read -r x; kill $!", programa.path] + argumentos
+        p.environment = ProcessInfo.processInfo.environment.merging(entorno) { $1 }
+        (p.standardInput, p.standardOutput, p.standardError) = (tubo, FileHandle.nullDevice, FileHandle.nullDevice)
+        try p.run()
+        return tubo.fileHandleForWriting
+    }
+
     /// Corre el programa y espera a que termine. Si se cancela la tarea, lo detiene.
     static func correr(_ programa: URL, _ argumentos: [String], entorno: [String: String] = [:]) async throws -> String {
         let p = Process(), tubo = Pipe()

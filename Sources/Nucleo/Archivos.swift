@@ -47,7 +47,11 @@ public enum Archivos {
         try guardar(datos, en: url)
     }
 
-    static func leer(_ url: URL) throws -> Data {
+    public static func leer(_ url: URL) throws -> Data {
+        #if DEBUG
+        // Para probar un archivo que se demora, como uno de iCloud que todavía no está en el equipo.
+        if let s = ProcessInfo.processInfo.environment["DEMORA"].flatMap(Double.init) { Thread.sleep(forTimeInterval: s) }
+        #endif
         do {
             return try Data(contentsOf: url)
         } catch {
@@ -56,8 +60,11 @@ public enum Archivos {
     }
 
     /// Abre el PDF para trabajar con sus páginas.
-    public static func abrir(_ url: URL) throws -> PDFDocument {
-        guard let doc = PDFDocument(data: try leer(url)) else {
+    public static func abrir(_ url: URL) throws -> PDFDocument { try documento(leer(url), de: url) }
+
+    /// Lo mismo, con el archivo ya leído.
+    public static func documento(_ datos: Data, de url: URL) throws -> PDFDocument {
+        guard let doc = PDFDocument(data: datos) else {
             throw ErrorPDF("\(url.lastPathComponent) no se puede abrir. Puede estar dañado: prueba primero con Reparar.")
         }
         guard !doc.isLocked else { throw ErrorPDF("\(url.lastPathComponent) tiene contraseña. Usa primero Quitar contraseña.") }
