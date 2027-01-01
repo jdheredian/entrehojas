@@ -112,6 +112,26 @@ import Testing
         #expect(salen.first?.first == titulos)
     }
 
+    /// Una tabla de lado a lado con un hueco justo donde se separan las dos columnas de texto de abajo.
+    @Test func tablaAnchaSobreDosColumnas() async throws {
+        let t = try Taller("sobre")
+        let filas = [
+            ["Variable", "Media", "Mediana", "Máximo"], ["Ingreso", "329,2", "310,5", "474,0"], ["Activos", "139,3", "120,1", "622,5"],
+            ["Ventas", "243,6", "201,9", "280,5"], ["Deuda", "119,3", "101,4", "366,0"],
+        ]
+        let pdf = try t.pdf("sobre.pdf", [{ c in
+            for (f, fila) in filas.enumerated() {
+                for (k, s) in fila.enumerated() { Taller.texto(s, [60, 190, 312, 440][k], 700 - 14 * Double(f), 10)(c) }
+            }
+            for y in [714.0, 696, 638] { c.fill(CGRect(x: 60, y: y, width: 492, height: 0.5)) }
+            for r in 0..<20 {
+                Taller.texto("El ingreso de los hogares creció en las regiones \(r + 10)", 60, 600 - 14 * Double(r), 9)(c)
+                Taller.texto("La deuda de las familias bajó en las ciudades del \(r + 10)", 312, 600 - 14 * Double(r), 9)(c)
+            }
+        }])
+        #expect(try await tablas(convertida(pdf, .pdfAWord, t)) == [filas])
+    }
+
     @Test func parrafosListasYGuiones() async throws {
         let t = try Taller("parrafos")
         let columnas = try await parte(convertida(Self.muestra("dos_columnas"), .pdfAWord, t), "word/document.xml")

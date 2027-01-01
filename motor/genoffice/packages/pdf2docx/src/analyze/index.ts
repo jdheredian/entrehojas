@@ -692,10 +692,14 @@ export function analyzePage(extracted: ExtractedPage, opts: AnalyzeOptions = {})
   const columnZones =
     extracted.widthPt > extracted.heightPt
       ? []
-      : detectColumnZones(prepped, [
-          ...latticeBoxes,
-          ...extracted.images.map((i) => i.box).filter((b) => rectArea(b) < BACKDROP_IMAGE_SHARE * pageArea),
-        ])
+      : detectColumnZones(
+          prepped,
+          [
+            ...latticeBoxes,
+            ...extracted.images.map((i) => i.box).filter((b) => rectArea(b) < BACKDROP_IMAGE_SHARE * pageArea),
+          ],
+          shapes.strokes.filter((s) => s.orientation === 'h').map((s) => s.box),
+        )
   const regions = splitByZones(prepped, columnZones).map((chars) => {
     const rawLines = groupIntoLines(chars)
     const units = splitIntoUnits(rawLines)

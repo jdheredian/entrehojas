@@ -9,6 +9,11 @@
  * cada lado hay texto corrido, es decir renglones que llenan su columna. Las
  * celdas de una tabla son cortas, aunque entre todas ocupen el ancho de la
  * página, así que un renglón partido en tramos cortos no cuenta como lleno.
+ *
+ * Una tabla ancha puede tener un hueco justo en esa franja. La distinguen las
+ * líneas dibujadas que pasan por encima del texto de las dos columnas: cortan
+ * la franja, y cada tramo se queda solo si sigue siendo texto a dos columnas.
+ * Si hay duda, la página se lee como una sola columna.
  */
 import type { Interval, Rect } from '../geometry'
 import { maxOf, median, minOf } from '../geometry'
@@ -31,6 +36,12 @@ const MIN_PROSE_LINES = 2
 const MAX_WORD_GAP_EMS = 1.5
 /** dos franjas van en la misma zona si coinciden en esta parte de su alto */
 const SAME_ZONE_OVERLAP = 0.8
+/** una línea dibujada separa al menos estos renglones */
+const MIN_PART_LINES = 2
+/** una letra con más de este ángulo, en radianes (unos 15°), está girada y no hace parte de un renglón */
+const ROTATED_RAD = 0.26
+/** con menos letras que estas, la página no tiene columnas que valga la pena separar */
+const MIN_CHARS = 100
 
 /** una parte de la página, de y0 a y1, con las franjas que separan sus columnas */
 export interface ColumnZone {
@@ -39,22 +50,32 @@ export interface ColumnZone {
   gutters: Interval[]
 }
 
-interface Channel extends ColumnZone {
+interface VerticalRun {
+  y0: number
+  y1: number
+}
+
+interface Channel extends VerticalRun {
   lo: number
   hi: number
 }
 
-const overlap = (a: ColumnZone, b: ColumnZone): number =>
+const heightOf = (r: VerticalRun): number => r.y1 - r.y0
+const sharedHeight = (a: VerticalRun, b: VerticalRun): number =>
   Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0)
-const heightOf = (z: ColumnZone): number => z.y1 - z.y0
 
 /** tramos en blanco de una vertical, entre el borde de abajo y el de arriba de lo escrito */
-function freeRuns(ink: Array<[number, number]>, bottom: number, top: number, min: number): ColumnZone[] {
+function blankRuns(
+  ink: Array<[number, number]>,
+  bottom: number,
+  top: number,
+  minHeight: number,
+): VerticalRun[] {
   ink.sort((a, b) => a[0] - b[0])
-  const runs: ColumnZone[] = []
+  const runs: VerticalRun[] = []
   let cursor = bottom
   for (const [lo, hi] of [...ink, [top, top] as [number, number]]) {
-    if (lo - cursor >= min) runs.push({ y0: cursor, y1: lo, gutters: [] })
+    if (lo - cursor >= minHeight) runs.push({ y0: cursor, y1: lo })
     cursor = Math.max(cursor, hi)
   }
   return runs
@@ -76,33 +97,107 @@ function textLength(line: PdfChar[], minStretch: number, maxGap: number): number
   return stretches.reduce((sum, s) => sum + (s.hi - s.lo >= minStretch ? s.hi - s.lo : 0), 0)
 }
 
-/** true si las letras forman una o más columnas de texto corrido */
-function isRunningText(chars: readonly PdfChar[], minWidth: number, em: number): boolean {
-  if (chars.length === 0) return false
+/** el texto corrido de una columna: qué parte de los renglones es y cuántos tiene el párrafo más largo */
+interface ColumnText {
+  share: number
+  paragraph: number
+}
+
+/** sin valor si las letras no forman una o más columnas con algo de texto corrido */
+function columnText(
+  chars: readonly PdfChar[],
+  minWidth: number,
+  em: number,
+): ColumnText | undefined {
+  if (chars.length === 0) return undefined
   const width = maxOf(chars.map((c) => c.box.x1)) - minOf(chars.map((c) => c.box.x0))
-  if (width < minWidth) return false
+  if (width < minWidth) return undefined
   const lines: PdfChar[][] = []
   for (const c of [...chars].sort((a, b) => b.originY - a.originY)) {
     const last = lines[lines.length - 1]
     if (last && last[0]!.originY - c.originY < 0.5 * em) last.push(c)
     else lines.push([c])
   }
-  const enough = FULL_LINE_RATIO * width
-  const full = lines.filter((l) => maxOf(l.map((c) => c.box.x1)) - minOf(l.map((c) => c.box.x0)) >= enough)
-  const prose = full.filter((l) => textLength(l, FULL_LINE_RATIO * minWidth, MAX_WORD_GAP_EMS * em) >= enough)
-  return lines.length >= MIN_LINES && full.length >= FULL_LINES_SHARE * lines.length && prose.length >= MIN_PROSE_LINES
+  const minLength = FULL_LINE_RATIO * width
+  const minStretch = FULL_LINE_RATIO * minWidth
+  let full = 0
+  let prose = 0
+  let run = 0
+  let paragraph = 0
+  for (const l of lines) {
+    if (maxOf(l.map((c) => c.box.x1)) - minOf(l.map((c) => c.box.x0)) >= minLength) full++
+    const runs = textLength(l, minStretch, MAX_WORD_GAP_EMS * em) >= minLength
+    run = runs ? run + 1 : 0
+    if (runs) prose++
+    paragraph = Math.max(paragraph, run)
+  }
+  if (lines.length < MIN_LINES || full < FULL_LINES_SHARE * lines.length) return undefined
+  return prose >= MIN_PROSE_LINES ? { share: prose / lines.length, paragraph } : undefined
+}
+
+/**
+ * true si todas las columnas tienen algo de texto corrido. Con líneas dibujadas a
+ * los dos lados de la franja la zona puede ser una tabla, así que además hacen
+ * falta dos columnas de texto, o una con un párrafo completo al lado de otra que
+ * puede ser casi toda una tabla.
+ */
+function areTextColumns(
+  columns: readonly PdfChar[][],
+  minWidth: number,
+  em: number,
+  ruled: boolean,
+): boolean {
+  const texts = columns.map((col) => columnText(col, minWidth, em))
+  return texts.every((text, i) => {
+    if (!text) return false
+    const prev = texts[i - 1]
+    if (!prev || !ruled) return i === 0 || !ruled
+    const mostlyText = [prev, text].filter((t) => t.share >= FULL_LINES_SHARE)
+    return mostlyText.length === 2 || mostlyText.some((t) => t.paragraph >= MIN_LINES)
+  })
+}
+
+/** junta las líneas de una misma altura que se tocan, porque hay tablas que dibujan un pedazo por celda */
+function joinRules(rules: readonly Rect[]): Rect[] {
+  const joined: Rect[] = []
+  for (const r of [...rules].sort((a, b) => a.x0 - b.x0)) {
+    const prev = joined.find((j) => Math.abs(j.y0 - r.y0) <= 1 && r.x0 - j.x1 <= 2)
+    if (prev) prev.x1 = Math.max(prev.x1, r.x1)
+    else joined.push({ ...r })
+  }
+  return joined
+}
+
+/** alturas, de abajo arriba, de las líneas que pasan por encima del texto de dos columnas vecinas */
+function rulesAcross(
+  zone: ColumnZone,
+  columns: readonly PdfChar[][],
+  rules: readonly Rect[],
+  em: number,
+): number[] {
+  const ends = columns.map((col) => ({
+    lo: minOf(col.map((c) => c.box.x0)),
+    hi: maxOf(col.map((c) => c.box.x1)),
+  }))
+  return rules
+    .filter((r) => ends.some((e, i) => i > 0 && r.x0 < ends[i - 1]!.hi - em && r.x1 > e.lo + em))
+    .map((r) => (r.y0 + r.y1) / 2)
+    .filter((y) => y > zone.y0 - em && y < zone.y1 + em)
+    .sort((a, b) => a - b)
 }
 
 /**
  * Las zonas a varias columnas de la página, de arriba abajo. `obstacles` son las
  * imágenes y las tablas con bordes, que cortan la franja igual que un título.
+ * `rules` son las líneas horizontales dibujadas en la página.
  */
 export function detectColumnZones(
   chars: readonly PdfChar[],
   obstacles: readonly Rect[],
+  rules: readonly Rect[] = [],
 ): ColumnZone[] {
   const ink = chars.filter((c) => c.code > 0x20 && c.code !== 0xa0 && c.text.trim() !== '')
-  if (ink.length < 100) return []
+  if (ink.length < MIN_CHARS) return []
   const em = median(ink.map((c) => c.fontSize)) || 10
   const left = minOf(ink.map((c) => c.box.x0))
   const right = maxOf(ink.map((c) => c.box.x1))
@@ -111,7 +206,10 @@ export function detectColumnZones(
   const minHeight = Math.max(MIN_HEIGHT_PT, MIN_LINES * 1.2 * em)
 
   // Cada columna de un punto de ancho guarda qué alturas tienen tinta.
-  const bins: Array<Array<[number, number]>> = Array.from({ length: Math.ceil(right - left) }, () => [])
+  const bins: Array<Array<[number, number]>> = Array.from(
+    { length: Math.ceil(right - left) },
+    () => [],
+  )
   const mark = (b: Rect): void => {
     const from = Math.max(0, Math.floor(b.x0 - left))
     const to = Math.min(bins.length - 1, Math.floor(b.x1 - left))
@@ -120,14 +218,15 @@ export function detectColumnZones(
   for (const c of ink) mark(c.box)
   for (const o of obstacles) mark(o)
 
-  // Los tramos en blanco de verticales vecinas forman una franja. Una franja que cruza el final de un renglón
-  // corto es menos alta que la de verdad, así que se queda la más alta de las que se tocan.
+  // Los tramos en blanco de verticales vecinas que coinciden en altura forman una franja.
   const channels: Channel[] = []
   let open: Channel[] = []
   bins.forEach((bin, i) => {
     const next: Channel[] = []
-    for (const run of freeRuns(bin, bottom, top, minHeight)) {
-      const prev = open.find((o) => overlap(o, run) >= 0.95 * Math.max(heightOf(o), heightOf(run)))
+    for (const run of blankRuns(bin, bottom, top, minHeight)) {
+      const prev = open.find(
+        (o) => sharedHeight(o, run) >= 0.95 * Math.max(heightOf(o), heightOf(run)),
+      )
       if (prev) {
         prev.hi = left + i + 1
         prev.y0 = Math.max(prev.y0, run.y0)
@@ -142,20 +241,42 @@ export function detectColumnZones(
     open = next
   })
 
+  // Una franja que cruza el final de un renglón corto es menos alta que la de verdad, así que se empieza por
+  // la más alta de las que se tocan.
   const minWidth = MIN_COLUMN_SHARE * (right - left)
+  const upright = ink.filter((c) => Math.abs(c.angle) <= ROTATED_RAD)
+  const wholeRules = joinRules(rules)
+  const across = (z: ColumnZone): number[] => rulesAcross(z, splitByZone(upright, z), wholeRules, em)
+  const isZone = (z: ColumnZone, ruled: boolean): boolean =>
+    areTextColumns(splitByZone(upright, z), minWidth, em, ruled)
   const zones: ColumnZone[] = []
   for (const c of channels.sort((a, b) => heightOf(b) - heightOf(a))) {
     if (c.hi - c.lo < MIN_GAP_EMS * em) continue
-    const clash = zones.filter((z) => overlap(z, c) > 0)
-    const zone = clash[0] ?? { y0: c.y0, y1: c.y1, gutters: [] }
-    if (clash.length > 1 || (clash.length === 1 && overlap(zone, c) < SAME_ZONE_OVERLAP * heightOf(zone))) continue
-    const trial = { y0: Math.max(zone.y0, c.y0), y1: Math.min(zone.y1, c.y1), gutters: [...zone.gutters, { lo: c.lo, hi: c.hi }] }
-    trial.gutters.sort((a, b) => a.lo - b.lo)
-    if (!splitByZone(ink, trial).every((col) => isRunningText(col, minWidth, em))) continue
-    if (clash.length === 0) zones.push(trial)
-    else Object.assign(zone, trial)
+    const touching = zones.filter((z) => sharedHeight(z, c) > 0)
+    if (touching.length > 1) continue
+    const zone = touching[0]
+    if (zone && sharedHeight(zone, c) < SAME_ZONE_OVERLAP * heightOf(zone)) continue
+    const trial: ColumnZone = {
+      y0: Math.max(zone?.y0 ?? c.y0, c.y0),
+      y1: Math.min(zone?.y1 ?? c.y1, c.y1),
+      gutters: [...(zone?.gutters ?? []), { lo: c.lo, hi: c.hi }].sort((a, b) => a.lo - b.lo),
+    }
+    if (!isZone(trial, across(trial).length > 0)) continue
+    if (zone) Object.assign(zone, trial)
+    else zones.push(trial)
   }
-  return zones.sort((a, b) => b.y1 - a.y1)
+  // Las líneas de una tabla ancha cortan la zona en tramos. Nunca crean una zona, solo la acortan o piden más
+  // texto en ella. Un solo renglón en el borde, como el encabezado de la página, no es razón para cortar.
+  const minPart = MIN_PART_LINES * 1.2 * em
+  return zones
+    .flatMap((z) => {
+      const ys = across(z)
+      if (ys.length === 0) return [z]
+      const cuts = ys.filter((y) => y - z.y0 >= minPart && z.y1 - y >= minPart)
+      const parts = [...cuts, z.y1].map((y1, i) => ({ ...z, y0: cuts[i - 1] ?? z.y0, y1 }))
+      return parts.filter((p) => heightOf(p) >= minHeight && isZone(p, true))
+    })
+    .sort((a, b) => b.y1 - a.y1)
 }
 
 const inZone = (z: ColumnZone, b: Rect): boolean => {
